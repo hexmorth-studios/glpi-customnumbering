@@ -1,0 +1,82 @@
+<?php
+
+/**
+ * Custom Numbering — GLPI plugin.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+declare(strict_types=1);
+
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '0.1.1-dev');
+
+function plugin_init_customnumbering(): void
+{
+    global $PLUGIN_HOOKS;
+
+    $PLUGIN_HOOKS['csrf_compliant']['customnumbering'] = true;
+
+    // References are displayed through the native Ticket search
+    // option registered by hook.php.
+
+    // Display-only replacement of the Ticket navigation ID.
+    // Disabled plugins do not register either hook.
+    require_once __DIR__ . '/src/TicketHeadingReference.php';
+
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::PRE_ITIL_INFO_SECTION]
+        ['customnumbering'] = [
+            \GlpiPlugin\Customnumbering\TicketHeadingReference::class,
+            'renderMarker',
+        ];
+
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::ADD_JAVASCRIPT]
+        ['customnumbering'][] =
+            'js/ticket-heading-reference.js';
+
+    // Display custom references in native ITIL search lists.
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::ADD_JAVASCRIPT]
+        ['customnumbering'][] =
+            'js/search-list-reference.js';
+
+    // Generate immutable references on creation.
+    // Incidents and Requests share GLPI's Ticket class.
+    // Changes and Problems use independent GLPI classes.
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::ITEM_ADD]
+        ['customnumbering'] = [
+            Ticket::class => 'plugin_customnumbering_item_add',
+            Change::class => 'plugin_customnumbering_item_add',
+            Problem::class => 'plugin_customnumbering_item_add',
+        ];
+
+    if (Session::haveRight(Config::$rightname, UPDATE)) {
+        $PLUGIN_HOOKS['config_page']['customnumbering'] = 'front/config.php';
+    }
+}
+
+function plugin_version_customnumbering(): array
+{
+    return [
+        'name'         => 'Custom Numbering',
+        'version'      => PLUGIN_CUSTOMNUMBERING_VERSION,
+        'author'       => 'Custom Numbering contributors',
+        'license'      => 'GPL-3.0-or-later',
+        'homepage'     => '',
+        'requirements' => [
+            'glpi' => [
+                'min' => '12.0.0',
+                'max' => '12.0.99',
+            ],
+        ],
+    ];
+}
+
+function plugin_customnumbering_check_prerequisites(): bool
+{
+    return true;
+}
+
+function plugin_customnumbering_check_config(
+    bool $verbose = false
+): bool {
+    return true;
+}

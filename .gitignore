@@ -1,0 +1,44 @@
+# Historical development and rollback evidence
+.backups/
+
+# Secrets and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Database exports
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+
+# Backups and temporary files
+*.bak
+*.orig
+*.rej
+*.swp
+*~
+*.tmp
+*.log
+*.zip
+*.tar
+*.tar.gz
+
+# Dependencies and generated files
+/vendor/
+/node_modules/
+/coverage/
+/build/
+/dist/
+/tmp/
+/temp/
+/.phpunit.cache/
+
+# Editor files
+/.idea/
+/.vscode/
+.DS_Store

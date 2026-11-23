@@ -1,0 +1,425 @@
+<?php
+
+/**
+ * Custom Numbering — database installation hooks.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+declare(strict_types=1);
+
+function plugin_customnumbering_install(): bool
+{
+    global $DB;
+
+    // Only fully absent or fully present schemas are supported.
+    // Partial schemas require investigation before any DDL.
+    $managedTables = [
+        'glpi_plugin_customnumbering_configs',
+        'glpi_plugin_customnumbering_sequences',
+        'glpi_plugin_customnumbering_references',
+    ];
+
+    $presentCount = 0;
+
+    foreach ($managedTables as $table) {
+        if ($DB->tableExists($table, false)) {
+            $presentCount++;
+        }
+    }
+
+    if ($presentCount !== 0 && $presentCount !== 3) {
+        throw new RuntimeException(
+            'Incomplete Custom Numbering schema; ' .
+            'manual investigation required.'
+        );
+    }
+
+    $defaultPrefixes = [
+        'incident' => 'INC-',
+        'request' => 'REQ-',
+        'change' => 'CHG-',
+        'problem' => 'PRB-',
+    ];
+
+    $seedDefaults = $presentCount === 0;
+
+    if ($presentCount === 3) {
+        // Check pre-existing structure before any migration.
+        $requiredFields = [
+            'glpi_plugin_customnumbering_configs' => [
+                'id', 'record_type', 'prefix', 'digits',
+                'start_number', 'is_enabled',
+            ],
+            'glpi_plugin_customnumbering_sequences' => [
+                'id', 'record_type', 'next_number',
+            ],
+            'glpi_plugin_customnumbering_references' => [
+                'id', 'itemtype', 'items_id', 'record_type',
+                'sequence_number', 'reference', 'date_creation',
+            ],
+        ];
+
+        foreach ($requiredFields as $table => $fields) {
+            foreach ($fields as $field) {
+                if (!$DB->fieldExists($table, $field, false)) {
+                    throw new RuntimeException(
+                        "Required schema field missing: {$table}.{$field}"
+                    );
+                }
+            }
+        }
+
+        // Never silently initialise a partially populated
+        // installation or recreate an issued-reference counter.
+        $configs = [];
+        $sequences = [];
+
+        foreach ($DB->request([
+            'FROM' => 'glpi_plugin_customnumbering_configs',
+        ]) as $row) {
+            $type = (string) $row['record_type'];
+
+            if (
+                !array_key_exists($type, $defaultPrefixes) ||
+                isset($configs[$type])
+            ) {
+                throw new RuntimeException(
+                    'Unsupported or duplicate configuration type.'
+                );
+            }
+
+            $configs[$type] = true;
+        }
+
+        foreach ($DB->request([
+            'FROM' => 'glpi_plugin_customnumbering_sequences',
+        ]) as $row) {
+            $type = (string) $row['record_type'];
+
+            if (
+                !array_key_exists($type, $defaultPrefixes) ||
+                isset($sequences[$type])
+            ) {
+                throw new RuntimeException(
+                    'Unsupported or duplicate sequence type.'
+                );
+            }
+
+            $sequences[$type] = true;
+        }
+
+        $hasReferences = $DB->request([
+            'FROM' => 'glpi_plugin_customnumbering_references',
+            'LIMIT' => 1,
+        ])->current() !== null;
+
+        if (
+            count($configs) === 0 &&
+            count($sequences) === 0 &&
+            !$hasReferences
+        ) {
+            // Recover only a completely empty installation.
+            $seedDefaults = true;
+        } else {
+            if (
+                count($configs) !== 4 ||
+                count($sequences) !== 4
+            ) {
+                throw new RuntimeException(
+                    'Incomplete existing configuration or sequence; ' .
+                    'automatic repair refused.'
+                );
+            }
+
+            foreach ($defaultPrefixes as $type => $_prefix) {
+                if (
+                    !isset($configs[$type]) ||
+                    !isset($sequences[$type])
+                ) {
+                    throw new RuntimeException(
+                        "Missing protected numbering pair: {$type}"
+                    );
+                }
+            }
+        }
+    }
+
+    // GLPI Migration supports full SQL definitions for fields.
+    $migration = new Migration(102);
+
+    $charset = DBConnection::getDefaultCharset();
+    $collation = DBConnection::getDefaultCollation();
+
+    $tables = [
+        'glpi_plugin_customnumbering_configs' => <<<SQL
+CREATE TABLE `glpi_plugin_customnumbering_configs` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `record_type` VARCHAR(20) NOT NULL,
+    `prefix` VARCHAR(128) NOT NULL,
+    `digits` TINYINT UNSIGNED NOT NULL,
+    `start_number` BIGINT UNSIGNED NOT NULL,
+    `min_glpi_id` BIGINT UNSIGNED NOT NULL DEFAULT 1,
+    `is_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_record_type` (`record_type`)
+) ENGINE=InnoDB
+  DEFAULT CHARSET={$charset}
+  COLLATE={$collation}
+  ROW_FORMAT=DYNAMIC
+SQL,
+
+        'glpi_plugin_customnumbering_sequences' => <<<SQL
+CREATE TABLE `glpi_plugin_customnumbering_sequences` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `record_type` VARCHAR(20) NOT NULL,
+    `next_number` BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_record_type` (`record_type`)
+) ENGINE=InnoDB
+  DEFAULT CHARSET={$charset}
+  COLLATE={$collation}
+  ROW_FORMAT=DYNAMIC
+SQL,
+
+        'glpi_plugin_customnumbering_references' => <<<SQL
+CREATE TABLE `glpi_plugin_customnumbering_references` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `itemtype` VARCHAR(64) NOT NULL,
+    `items_id` BIGINT UNSIGNED NOT NULL,
+    `record_type` VARCHAR(20) NOT NULL,
+    `sequence_number` BIGINT UNSIGNED NOT NULL,
+    `reference` VARCHAR(191) NOT NULL,
+    `date_creation` DATETIME NOT NULL
+        DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_item` (`itemtype`, `items_id`),
+    UNIQUE KEY `uniq_reference` (`reference`)
+) ENGINE=InnoDB
+  DEFAULT CHARSET={$charset}
+  COLLATE={$collation}
+  ROW_FORMAT=DYNAMIC
+SQL,
+    ];
+
+    foreach ($tables as $table => $sql) {
+        if ($DB->tableExists($table)) {
+            continue;
+        }
+
+        if (!$DB->doQuery($sql)) {
+            throw new RuntimeException(
+                "Failed creating plugin table: {$table}"
+            );
+        }
+    }
+
+    // Upgrade earlier installations that predate GLPI-030.
+    // addField() skips the column if it is already present.
+    $migration->addField(
+        'glpi_plugin_customnumbering_configs',
+        'min_glpi_id',
+        'BIGINT UNSIGNED NOT NULL DEFAULT 1',
+        ['after' => 'start_number']
+    );
+
+    $migration->executeMigration();
+
+    if (!$DB->fieldExists(
+        'glpi_plugin_customnumbering_configs',
+        'min_glpi_id',
+        false
+    )) {
+        throw new RuntimeException(
+            'Minimum GLPI ID migration did not complete.'
+        );
+    }
+
+    if ($seedDefaults) {
+        // Initialise fresh numbering without enabling it.
+        // All four configuration/sequence pairs are atomic.
+        $DB->beginTransaction();
+
+        try {
+            foreach ($defaultPrefixes as $type => $prefix) {
+                if ($DB->insert(
+                    'glpi_plugin_customnumbering_configs',
+                    [
+                        'record_type' => $type,
+                        'prefix' => $prefix,
+                        'digits' => 6,
+                        'start_number' => 1,
+                        'min_glpi_id' => 1,
+                        'is_enabled' => 0,
+                    ]
+                ) === false) {
+                    throw new RuntimeException(
+                        "Could not initialise {$type} configuration."
+                    );
+                }
+
+                if ($DB->insert(
+                    'glpi_plugin_customnumbering_sequences',
+                    [
+                        'record_type' => $type,
+                        'next_number' => 1,
+                    ]
+                ) === false) {
+                    throw new RuntimeException(
+                        "Could not initialise {$type} counter."
+                    );
+                }
+            }
+
+            $DB->commit();
+        } catch (Throwable $error) {
+            $DB->rollBack();
+            throw $error;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Preserve numbering history on uninstall.
+ *
+ * Explicit data removal will require a separate,
+ * documented administrative operation.
+ */
+function plugin_customnumbering_uninstall(): bool
+{
+    return true;
+}
+
+/**
+ * Post-creation callback.
+ *
+ * Not registered in setup.php until integration is approved.
+ */
+function plugin_customnumbering_item_add(CommonDBTM $item): void
+{
+    global $DB, $PHPLOGGER;
+
+    try {
+        $source = __DIR__ . '/src/';
+
+        foreach ([
+            'RecordTypeResolver.php',
+            'ReferenceFormatter.php',
+            'ReferenceAllocator.php',
+            'CreationHookHandler.php',
+        ] as $file) {
+            require_once $source . $file;
+        }
+
+        $handler =
+            \GlpiPlugin\Customnumbering\CreationHookHandler::class;
+
+        // Ignore unrelated records and templates.
+        if ($handler::targetFor($item) === null) {
+            return;
+        }
+
+        if (!$DB instanceof DBmysql || !$DB->connected) {
+            throw new RuntimeException(
+                'Custom Numbering database unavailable.'
+            );
+        }
+
+        $handler::handle($item, $DB);
+
+    } catch (Throwable $error) {
+        // Keep GLPI's creation workflow available.
+        // Unnumbered records will require repair/backfill.
+        $message = 'Custom Numbering reference allocation failed';
+
+        $context = [
+            'itemtype' => get_class($item),
+            'items_id' => (string) $item->getID(),
+            'error_class' => get_class($error),
+            'error_message' => $error->getMessage(),
+        ];
+
+        try {
+            if (
+                is_object($PHPLOGGER) &&
+                is_callable([$PHPLOGGER, 'error'])
+            ) {
+                $PHPLOGGER->error($message, $context);
+                return;
+            }
+        } catch (Throwable $loggingError) {
+            // Fall back to standard PHP error logging.
+        }
+
+        error_log(
+            $message . ': ' .
+            $context['itemtype'] . '#' .
+            $context['items_id'] . ' (' .
+            $context['error_class'] . ')'
+        );
+    }
+}
+
+/**
+ * Native GLPI Ticket search column.
+ *
+ * Numeric GLPI IDs are preserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+function plugin_customnumbering_getAddSearchOptionsNew(
+    $itemtype
+): array {
+    // Change and Problem each have their own GLPI record IDs.
+    // The itemtype_item join prevents cross-type ID collisions.
+    if ($itemtype === 'Change' || $itemtype === 'Problem') {
+        require_once __DIR__ . '/src/TicketColumnLabel.php';
+
+        $label =
+            \GlpiPlugin\Customnumbering\TicketColumnLabel::currentFor(
+                $itemtype
+            );
+
+        return [
+            [
+                'id' => 950001,
+                'table' =>
+                    'glpi_plugin_customnumbering_references',
+                'field' => 'reference',
+                'itemtype' => $itemtype,
+                'name' => $label,
+                'datatype' => 'string',
+                'searchtype' => 'contains',
+                'massiveaction' => false,
+                'joinparams' => [
+                    'jointype' => 'itemtype_item',
+                ],
+            ],
+        ];
+    }
+
+    if ($itemtype !== 'Ticket') {
+        return [];
+    }
+
+    require_once __DIR__ . '/src/TicketColumnLabel.php';
+
+    return [
+        [
+            'id' => 950001,
+            'table' =>
+                'glpi_plugin_customnumbering_references',
+            'field' => 'reference',
+            'itemtype' => 'Ticket',
+            'name' =>
+                \GlpiPlugin\Customnumbering\TicketColumnLabel::current(),
+            'datatype' => 'string',
+            'searchtype' => 'contains',
+            'massiveaction' => false,
+            'joinparams' => [
+                'jointype' => 'itemtype_item',
+            ],
+        ],
+    ];
+}
