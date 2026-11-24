@@ -14,6 +14,8 @@ try {
     require_once $pluginRoot . '/src/ReferenceFormatter.php';
     require_once $pluginRoot . '/src/ConfigurationValidator.php';
     require_once $pluginRoot . '/src/CounterPolicy.php';
+    require_once $pluginRoot . '/src/ConfigurationLockPolicy.php';
+    require_once $pluginRoot . '/src/ConfigurationConflictPolicy.php';
     require_once $pluginRoot . '/src/ConfigurationStore.php';
 
     global $DB;
@@ -50,6 +52,61 @@ try {
         echo "PASS: {$label}\n";
     };
 
+    // This test performs COMMITTED configuration writes.
+    // Never run it against production or retained browser-test data.
+    if (getenv('GLPI_CUSTOMNUMBERING_SCRATCH_DB_TEST') !==
+        'ALLOW_COMMITTED_WRITES') {
+        throw new \RuntimeException(
+            'STOP: Explicit disposable database authorisation required.'
+        );
+    }
+
+    $dbNameStatement = $DB->prepare(
+        'SELECT DATABASE() AS scratch_name'
+    );
+
+    if ($dbNameStatement === false) {
+        throw new \RuntimeException(
+            'STOP: Cannot inspect database identity.'
+        );
+    }
+
+    $databaseRow = null;
+
+    try {
+        if (!$dbNameStatement->execute()) {
+            throw new \RuntimeException(
+                'STOP: Database identity query failed.'
+            );
+        }
+
+        $result = $dbNameStatement->get_result();
+
+        if ($result === false) {
+            throw new \RuntimeException(
+                'STOP: Cannot read database identity.'
+            );
+        }
+
+        $databaseRow = $result->fetch_assoc();
+        $result->free();
+    } finally {
+        $dbNameStatement->close();
+    }
+
+    $databaseName = (string) ($databaseRow['scratch_name'] ?? '');
+
+    if (preg_match(
+        '/\Aglpi_customnumbering_scratch_[a-z0-9_]+\z/D',
+        $databaseName
+    ) !== 1) {
+        throw new \RuntimeException(
+            'STOP: Database is not a named Custom Numbering scratch DB.'
+        );
+    }
+
+    echo "PASS: Explicit scratch database: {$databaseName}\n";
+
     foreach ($tables as $table) {
         if ($countRows($table) !== 0) {
             throw new \RuntimeException(
@@ -60,10 +117,8 @@ try {
 
     echo "PASS: Plugin tables initially empty\n";
 
-    // Outer transaction ensures every test write is temporary.
-    $DB->beginTransaction();
-    $active = true;
-
+    // ConfigurationStore owns and commits its transactions.
+    // This test may run only against the gated scratch database.
     try {
         $configs = $tables[0];
         $sequences = $tables[1];
@@ -159,26 +214,31 @@ try {
             'Independent disabled Request configuration saved'
         );
 
-        // Remove all test data via the outer transaction.
-        $DB->rollBack();
-        $active = false;
-
     } catch (\Throwable $e) {
-        if ($active) {
-            $DB->rollBack();
-        }
-        throw $e;
-    }
-
-    foreach ($tables as $table) {
-        $check(
-            $countRows($table) === 0,
-            "Rollback verified: {$table}"
+        throw new \RuntimeException(
+            'FAIL: Discard the scratch database before retrying.',
+            0,
+            $e
         );
     }
 
-    echo "GLPI-027-C2C-T1 PASS.\n";
-    echo "No test records retained.\n";
+    $check(
+        $countRows($configs) === 2,
+        'Two configurations committed'
+    );
+
+    $check(
+        $countRows($sequences) === 2,
+        'Two sequences committed'
+    );
+
+    $check(
+        $countRows($tables[2]) === 0,
+        'No references created'
+    );
+
+    echo "ConfigurationStoreIntegrationTest PASS.\n";
+    echo "INFO: Discard the isolated scratch database.\n";
 
 } finally {
     $kernel->shutdown();
