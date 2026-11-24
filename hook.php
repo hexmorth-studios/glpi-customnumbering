@@ -185,13 +185,14 @@ SQL,
         'glpi_plugin_customnumbering_references' => <<<SQL
 CREATE TABLE `glpi_plugin_customnumbering_references` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    `itemtype` VARCHAR(64) NOT NULL,
+    `itemtype` VARCHAR(255) NOT NULL,
     `items_id` BIGINT UNSIGNED NOT NULL,
     `record_type` VARCHAR(20) NOT NULL,
     `sequence_number` BIGINT UNSIGNED NOT NULL,
     `reference` VARCHAR(191) NOT NULL,
     `date_creation` DATETIME NOT NULL
         DEFAULT CURRENT_TIMESTAMP,
+    `date_mod` TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uniq_item` (`itemtype`, `items_id`),
     UNIQUE KEY `uniq_reference` (`reference`)
@@ -222,6 +223,87 @@ SQL,
         'BIGINT UNSIGNED NOT NULL DEFAULT 1',
         ['after' => 'start_number']
     );
+
+    // GLPI 12 expects date_mod to accompany date_creation.
+    // Issued references are immutable, so date_mod remains NULL.
+    // Preserve historical date_creation values and their datatype.
+    $referenceTable = 'glpi_plugin_customnumbering_references';
+
+    if (!$DB->fieldExists($referenceTable, 'date_mod', false)) {
+        $migration->addField(
+            $referenceTable,
+            'date_mod',
+            'TIMESTAMP NULL DEFAULT NULL',
+            ['after' => 'date_creation']
+        );
+    } else {
+        $modResult = $DB->doQuery(
+            "SHOW COLUMNS FROM `{$referenceTable}` LIKE 'date_mod'"
+        );
+
+        if ($modResult === false) {
+            throw new RuntimeException(
+                'Could not inspect existing date_mod field.'
+            );
+        }
+
+        $modColumn = $modResult->fetch_assoc();
+        $modResult->free();
+
+        if (
+            !in_array(
+                strtolower((string) ($modColumn['Type'] ?? '')),
+                ['timestamp', 'datetime'],
+                true
+            ) ||
+            ($modColumn['Null'] ?? '') !== 'YES'
+        ) {
+            throw new RuntimeException(
+                'Unexpected date_mod definition; manual review required.'
+            );
+        }
+    }
+
+    // Widen the itemtype field only on older installations.
+    // Do not rebuild references or modify their item identities.
+    $typeResult = $DB->doQuery(
+        "SHOW COLUMNS FROM `{$referenceTable}` LIKE 'itemtype'"
+    );
+
+    if ($typeResult === false) {
+        throw new RuntimeException(
+            'Could not inspect existing itemtype field.'
+        );
+    }
+
+    $typeColumn = $typeResult->fetch_assoc();
+    $typeResult->free();
+
+    $currentType = strtolower(
+        (string) ($typeColumn['Type'] ?? '')
+    );
+
+    if (
+        ($typeColumn['Null'] ?? '') !== 'NO' ||
+        !in_array(
+            $currentType,
+            ['varchar(64)', 'varchar(255)'],
+            true
+        )
+    ) {
+        throw new RuntimeException(
+            'Unexpected itemtype definition; manual review required.'
+        );
+    }
+
+    if ($currentType === 'varchar(64)') {
+        $migration->changeField(
+            $referenceTable,
+            'itemtype',
+            'itemtype',
+            'VARCHAR(255) NOT NULL'
+        );
+    }
 
     $migration->executeMigration();
 
