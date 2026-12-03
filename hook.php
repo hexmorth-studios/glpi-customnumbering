@@ -190,7 +190,7 @@ CREATE TABLE `glpi_plugin_customnumbering_references` (
     `record_type` VARCHAR(20) NOT NULL,
     `sequence_number` BIGINT UNSIGNED NOT NULL,
     `reference` VARCHAR(191) NOT NULL,
-    `date_creation` DATETIME NOT NULL
+    `date_creation` TIMESTAMP NOT NULL
         DEFAULT CURRENT_TIMESTAMP,
     `date_mod` TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (`id`),
@@ -226,8 +226,94 @@ SQL,
 
     // GLPI 12 expects date_mod to accompany date_creation.
     // Issued references are immutable, so date_mod remains NULL.
-    // Preserve historical date_creation values and their datatype.
+    // Preserve historical creation dates while using GLPI 12
+    // compatible TIMESTAMP storage.
     $referenceTable = 'glpi_plugin_customnumbering_references';
+
+    $creationResult = $DB->doQuery(
+        "SHOW COLUMNS FROM `{$referenceTable}` LIKE 'date_creation'"
+    );
+
+    if ($creationResult === false) {
+        throw new RuntimeException(
+            'Could not inspect existing date_creation field.'
+        );
+    }
+
+    $creationColumn = $creationResult->fetch_assoc();
+    $creationResult->free();
+
+    $creationType = strtolower(
+        (string) ($creationColumn['Type'] ?? '')
+    );
+
+    $creationDefault = strtolower(
+        (string) ($creationColumn['Default'] ?? '')
+    );
+
+    if (
+        !in_array(
+            $creationType,
+            ['datetime', 'timestamp'],
+            true
+        ) ||
+        ($creationColumn['Null'] ?? '') !== 'NO' ||
+        !in_array(
+            $creationDefault,
+            ['current_timestamp', 'current_timestamp()'],
+            true
+        ) ||
+        trim((string) ($creationColumn['Extra'] ?? '')) !== ''
+    ) {
+        throw new RuntimeException(
+            'Unexpected date_creation definition; manual review required.'
+        );
+    }
+
+    if ($creationType === 'datetime') {
+        // Interpret legacy dates in the current database session
+        // timezone. Refuse unsafe conversions instead of changing
+        // historical dates to fit the TIMESTAMP range.
+        $rangeResult = $DB->doQuery(
+            "SELECT COUNT(*) AS invalid_dates
+             FROM `{$referenceTable}`
+             WHERE UNIX_TIMESTAMP(`date_creation`) IS NULL
+                OR UNIX_TIMESTAMP(`date_creation`) < 1
+                OR UNIX_TIMESTAMP(`date_creation`) > 2147483647
+                OR FROM_UNIXTIME(
+                    UNIX_TIMESTAMP(`date_creation`)
+                ) IS NULL
+                OR FROM_UNIXTIME(
+                    UNIX_TIMESTAMP(`date_creation`)
+                ) <> `date_creation`"
+        );
+
+        if ($rangeResult === false) {
+            throw new RuntimeException(
+                'Could not validate historical creation dates.'
+            );
+        }
+
+        $rangeRow = $rangeResult->fetch_assoc();
+        $rangeResult->free();
+
+        if (
+            !isset($rangeRow['invalid_dates']) ||
+            (int) $rangeRow['invalid_dates'] !== 0
+        ) {
+            throw new RuntimeException(
+                'Historical creation dates cannot be safely converted; ' .
+                'manual review required.'
+            );
+        }
+
+        $migration->changeField(
+            $referenceTable,
+            'date_creation',
+            'date_creation',
+            'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP'
+        );
+    }
 
     if (!$DB->fieldExists($referenceTable, 'date_mod', false)) {
         $migration->addField(
@@ -306,6 +392,40 @@ SQL,
     }
 
     $migration->executeMigration();
+
+    $verifiedCreationResult = $DB->doQuery(
+        "SHOW COLUMNS FROM `{$referenceTable}` LIKE 'date_creation'"
+    );
+
+    if ($verifiedCreationResult === false) {
+        throw new RuntimeException(
+            'Could not verify date_creation migration.'
+        );
+    }
+
+    $verifiedCreation = $verifiedCreationResult->fetch_assoc();
+    $verifiedCreationResult->free();
+
+    if (
+        strtolower(
+            (string) ($verifiedCreation['Type'] ?? '')
+        ) !== 'timestamp' ||
+        ($verifiedCreation['Null'] ?? '') !== 'NO' ||
+        !in_array(
+            strtolower(
+                (string) ($verifiedCreation['Default'] ?? '')
+            ),
+            ['current_timestamp', 'current_timestamp()'],
+            true
+        ) ||
+        trim(
+            (string) ($verifiedCreation['Extra'] ?? '')
+        ) !== ''
+    ) {
+        throw new RuntimeException(
+            'Creation timestamp migration did not complete safely.'
+        );
+    }
 
     if (!$DB->fieldExists(
         'glpi_plugin_customnumbering_configs',

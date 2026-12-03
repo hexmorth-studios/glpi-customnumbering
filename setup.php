@@ -8,7 +8,7 @@
 
 declare(strict_types=1);
 
-define('PLUGIN_CUSTOMNUMBERING_VERSION', '0.1.1-dev');
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '0.1.1-beta.1');
 
 function plugin_init_customnumbering(): void
 {
@@ -58,9 +58,9 @@ function plugin_version_customnumbering(): array
     return [
         'name'         => 'Custom Numbering',
         'version'      => PLUGIN_CUSTOMNUMBERING_VERSION,
-        'author'       => 'Custom Numbering contributors',
+        'author'       => 'Hexmorth Studios',
         'license'      => 'GPL-3.0-or-later',
-        'homepage'     => '',
+        'homepage'     => 'https://github.com/hexmorth-studios/glpi-customnumbering',
         'requirements' => [
             'glpi' => [
                 'min' => '12.0.0',
