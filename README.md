@@ -1,5 +1,23 @@
 # Custom Numbering for GLPI
 
+<!-- HEXMORTH-PROJECT-BADGES -->
+
+[![Release](https://img.shields.io/github/v/release/hexmorth-studios/glpi-customnumbering?include_prereleases&label=release)](https://github.com/hexmorth-studios/glpi-customnumbering/releases)
+[![Status](https://img.shields.io/badge/status-public%20beta-yellow)](https://github.com/hexmorth-studios/glpi-customnumbering/releases)
+[![GLPI](https://img.shields.io/badge/GLPI-12.0-blue)](https://github.com/glpi-project/glpi)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0%2B-green)](LICENSE)
+[![Price](https://img.shields.io/badge/price-free-brightgreen)](LICENSE)
+
+[![Downloads](https://img.shields.io/github/downloads/hexmorth-studios/glpi-customnumbering/total)](https://github.com/hexmorth-studios/glpi-customnumbering/releases)
+[![Issues](https://img.shields.io/github/issues/hexmorth-studios/glpi-customnumbering)](https://github.com/hexmorth-studios/glpi-customnumbering/issues)
+
+**[Download current beta (v0.1.1-beta.1)](https://github.com/hexmorth-studios/glpi-customnumbering/releases/download/v0.1.1-beta.1/glpi-customnumbering-0.1.1-beta.1.tar.gz)**
+
+[Release notes](https://github.com/hexmorth-studios/glpi-customnumbering/releases) · [Report an issue](https://github.com/hexmorth-studios/glpi-customnumbering/issues) · [Security reporting](https://github.com/hexmorth-studios/glpi-customnumbering/security)
+
+<!-- END HEXMORTH-PROJECT-BADGES -->
+
+
 **Developed by Hexmorth Studios**
 
 Custom Numbering provides configurable reference numbering
