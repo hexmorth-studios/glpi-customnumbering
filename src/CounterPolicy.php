@@ -50,10 +50,30 @@ final class CounterPolicy
                 'Stored starting number'
             );
 
-            $next = self::checkNumber(
-                $existingSequence['next_number'] ?? null,
-                'Stored next number'
-            );
+            $storedNext = $existingSequence['next_number'] ?? null;
+            $exhaustedNext = 10 ** $requestedDigits;
+
+            // Preserve the allocator's exhausted counter on locked saves.
+            if (
+                $hasReferences &&
+                $requestedStart === $oldStart &&
+                strlen((string) $oldStart) <= $requestedDigits &&
+                in_array(
+                    $existingConfig['digits'] ?? null,
+                    [$requestedDigits, (string) $requestedDigits],
+                    true
+                ) &&
+                is_int($exhaustedNext) &&
+                in_array(
+                    $storedNext,
+                    [$exhaustedNext, (string) $exhaustedNext],
+                    true
+                )
+            ) {
+                return $exhaustedNext;
+            }
+
+            $next = self::checkNumber($storedNext, 'Stored next number');
 
             if ($requestedStart !== $oldStart) {
                 if ($hasReferences || $next !== $oldStart) {
