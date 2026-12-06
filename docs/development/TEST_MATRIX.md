@@ -1,6 +1,6 @@
-# Test inventory — DWI-04A (draft)
+# Test matrix
 
-Test inventory source: b8e342e669c6b6931efda3321fbf4703dd9cec8b. Integration target baseline: 3e11cd57718cc195cdc872f2027b13a097685000 (documentation-only changes since inventory). Static review, not evidence of execution. All integration work requires newly provisioned disposable GLPI 12.0.2 / MariaDB 11.8 resources; never attach historical or production databases, volumes or shared Docker sockets. PHP runtime must be recorded, not treated as a GLPI compatibility claim.
+The existing coverage starts from the DWI-04A inventory and includes later regressions. Use the approved baseline and runtime for each task. Retain GLPI 12.0.2 and MariaDB 11.8 for beta regression and verify the supported patched GLPI build for release. Use freshly provisioned disposable resources for integration. Record the PHP runtime and observed results for each run.
 
 | Script (under tests/, .php) | Tier | Prerequisites / effects |
 |---|---|---|
@@ -24,10 +24,27 @@ Test inventory source: b8e342e669c6b6931efda3321fbf4703dd9cec8b. Integration tar
 | ConcurrentSaveWorker | Worker | TEST-A-/TEST-B- arguments, .GLPI-T4-start signal; committed configuration writes; dedicated controller |
 | ReferenceAllocatorConcurrencyWorker | Worker | Roles A/B, .GLPI-029-P3-release-A signal, outer transactions; dedicated controller |
 
+## v1.0 verification
+
+Retain all listed coverage. Add the following checks under the independently authorised [milestones](ROADMAP.md#technical-milestones). Record actual test outcomes and distinguish standalone, database-backed, and owner browser evidence.
+
+| Area | Evidence |
+|---|---|
+| Permissions and step-up | Automated checks for fallback, bypass, replay, expiry, and revoked rights. Browser checks for each claimed strong local or external GLPI authentication path. |
+| Upgrade and recovery | Disposable fresh and published-beta fixtures. Verify native IDs, references, counters, labels, and audit history. Exercise interrupted migration, recovery, and uninstall/reinstall. |
+| Configuration and audit | Standalone policy coverage, transactional database checks, and browser verification for validation, retained values, editability before first issue or reservation, locked settings, and audit filtering. |
+| Series rotation | Database checks for distinct prefixes, counter preservation, immutable prior references, and races with live allocation. Browser checks for reason and strong confirmation. |
+| Historical jobs | Compare preview and assigned ranges. Test all four types, continued live numbering, the migrated beta exception, stale plans, duplicates, pauses, retries, and cancellation. |
+| Interface and display | Owner browser tests for the exhaustion preview, heading and status badge spacing and contrast, consistent references, native links and search, and GLPI light and dark themes. |
+
+### Historical workload targets
+
+Run **100**, **10,000**, and **100,000** records. Run the optional **1,000,000-record stress test** only if resources permit. Record throughput, batch duration, peak memory, lock waits, and live allocation latency. Check reference and counter correctness at each tested size with concurrent live creation.
+
 ## Automation design
 
 1. Quick runner: explicit allowlist, lint all tracked PHP, process timeout and nonzero exit propagation; no integration scripts or workers executed. Run only inside an approved isolated environment. Track script results, not inferred assertion counts.
 2. Integration runner (not implemented): independent fresh fixtures for rollback allocator, eligibility/tab, committed store+post-assignment pair, runtime checks and separate worker scenarios. Validate DB identity, network, mounts, image digest, exact fixture prerequisites before running. Fail closed; no reuse of existing volumes. Capture observed row snapshots, worker synchronization outcomes and exit codes; clean only resources owned by the run after evidence retention.
 3. Lifecycle and release suite (not implemented): native install/activation/deactivation/uninstall/reinstall and upgrade, integrity, browser smoke, packaging and explicit version matrix. Do not equate quick CI with release readiness.
 
-CI candidate uses GitHub-hosted runner, pull_request (not pull_request_target), contents: read, checkout without credential persistence, no secrets or deployment. Checkout v7.0.1 pinned to verified commit 3d3c42e5aac5ba805825da76410c181273ba90b1; record actual runner PHP, exercise success and intentional failure on a controlled task branch, then require the actual observed check name via ruleset update after owner authorization. Do not use path filters that could leave required checks pending. No changes to main or release tags in DWI.
+[Quick checks CI](../../.github/workflows/quick-checks.yml) uses a GitHub-hosted runner, read-only contents permission, and checkout without credential persistence. It runs the standalone suite for pull requests and pushes to the integration and release branches. Record the observed check status. Changes to required checks or branch protection require separate owner authorisation.
