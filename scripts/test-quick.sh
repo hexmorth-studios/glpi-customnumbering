@@ -19,7 +19,17 @@ for f in "${files[@]}"; do
   timeout --kill-after=5s 30s php -l "./$f"
 done
 printf 'PASS: PHP syntax (%s tracked files)\n' "${#files[@]}"
-tests=(ConfigurationConflictPolicyTest ConfigurationLockPolicyTest ConfigurationValidatorTest CounterPolicyTest ReferenceEligibilityPolicyTest ReferenceFormatterTest TicketColumnLabelTest TicketHeadingReferenceTest)
+tests=(
+  ConfigurationConflictPolicyTest
+  ConfigurationLockPolicyTest
+  ConfigurationPageTest
+  ConfigurationValidatorTest
+  CounterPolicyTest
+  ReferenceEligibilityPolicyTest
+  ReferenceFormatterTest
+  TicketColumnLabelTest
+  TicketHeadingReferenceTest
+)
 for name in "${tests[@]}"; do
   f="tests/$name.php"
   [[ -f "$f" && ! -L "$f" ]] || { echo "STOP: Missing or unsafe test: $f" >&2; exit 1; }

@@ -179,6 +179,13 @@ $escape = static fn ($value): string => htmlspecialchars(
     'UTF-8'
 );
 
+$rejectedAction = $saveError !== null ? ($_POST['cn_action'] ?? null) : null;
+$rejectedType = $rejectedAction === 'save' ? ($_POST['record_type'] ?? null) : null;
+$submittedValue = static function (string $field, string $current): string {
+    $value = $_POST[$field] ?? null;
+    return is_string($value) ? $value : $current;
+};
+
 Html::header(
     'Custom Numbering',
     $_SERVER['PHP_SELF'],
@@ -233,6 +240,10 @@ echo '<div class="row g-3">';
 
 foreach ($displayColumns as [$itemType, $field, $label, $id]) {
     $value = $columnPolicy::currentFor($itemType);
+    if ($rejectedAction === 'save_label') {
+        $value = $submittedValue($field, $value);
+    }
+
     $inputId = 'cn-' . $id . '-column-label';
 
     echo '<div class="col-12 col-lg-4">';
@@ -317,6 +328,22 @@ foreach ($types as $key => [$label, $defaultPrefix]) {
     // Once assigned, display the saved next counter.
     if ($locked) {
         $preview = $savedNextPreview ?? 'Sequence unavailable';
+    }
+
+    // Use submitted values only for editable inputs, after computing the stored preview.
+    if ($rejectedType === $key) {
+        if (!array_key_exists('enabled', $_POST)) {
+            $enabled = false;
+        } elseif ($_POST['enabled'] === '1') {
+            $enabled = true;
+        }
+
+        if (!$locked) {
+            $prefix = $submittedValue('prefix', $prefix);
+            $digits = $submittedValue('digits', $digits);
+            $start = $submittedValue('start_number', $start);
+            $minimumId = $submittedValue('min_glpi_id', $minimumId);
+        }
     }
 
     echo '<div class="col-12 col-xl-6">';

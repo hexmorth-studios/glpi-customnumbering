@@ -3,6 +3,8 @@
 ## Context
 This is the Hexmorth Studios GLPI plugin `customnumbering`, licensed GPL-3.0-or-later. Read README.md, CONTRIBUTING.md and SECURITY.md before work; consult CHANGELOG.md and relevant source/tests as needed. Public target is GLPI 12.0.x; tested beta baseline is GLPI 12.0.2 with MariaDB 11.8. Do not claim the whole range or MySQL has been tested.
 
+Use the [v1.0 requirements](docs/product/REQUIREMENTS.md) and [development documentation](docs/development/WORKFLOW.md#v10-documents) as the source of truth for future milestones. Check the [task register](docs/development/TASKS.md) for a separate owner authorisation before starting a milestone.
+
 ## Scope and permissions
 - Work from an explicitly approved task with scope, acceptance criteria and permitted operations. A roadmap, ticket or skill is not authorization. If no approved task is provided, restrict work to permitted read-only discovery and proposals.
 - Use a dedicated task branch/worktree based on develop, separate from any live bind mounts. Inspect Git status and baseline; do not overwrite unrelated changes or discard work. Stop on unexpected state, scope conflict or failed safety checks.
@@ -12,10 +14,10 @@ This is the Hexmorth Studios GLPI plugin `customnumbering`, licensed GPL-3.0-or-
 
 ## Product invariants
 - Keep GLPI internal numeric IDs unchanged. Never reset, reuse, renumber or silently modify issued custom references.
-- Maintain independent sequences for Incident, Request, Change and Problem; preserve configuration, counters, references and dates across lifecycle operations. Keep initial sequence number separate from minimum eligible GLPI ID.
-- Preserve configuration locking after first allocation; enable/disable remains independent. Do not add reset, backfill, manual overrides, entity or annual sequences, or asset numbering without approved design change.
+- Maintain independent sequences for Incident, Request, Change and Problem. Preserve configuration, counters, references, dates, and audit history across lifecycle operations. Keep the initial sequence number separate from the minimum eligible GLPI ID.
+- Keep an active series editable until its first reference is issued or reserved. Enablement remains independent. Controlled historical numbering and rotation to a distinct series are approved v1.0 designs. Implementation requires separate owner authorisation and verified GLPI-native step-up for sensitive operations. Manual overrides, entity or annual sequences, and asset numbering remain out of scope without an approved design change.
 - Retain the plugin directory/ID `customnumbering`, licensing and native GLPI integrations. Avoid changes to GLPI core. Preserve authorization, CSRF handling and safe data access.
-- Use minimal, non-destructive schema changes; fail safely on unproven conversions. Update documentation only for evidenced behavior.
+- Use minimal, non-destructive schema changes and fail safely on unproven conversions. Distinguish approved designs from delivered behaviour and support compatibility claims with verification evidence.
 
 ## Testing
 - Tests are standalone PHP scripts, not a presumed PHPUnit suite. Read prerequisites, especially integration and worker scripts. Do not execute workers directly unless an approved harness supplies their inputs.
