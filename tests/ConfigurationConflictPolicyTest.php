@@ -147,3 +147,7 @@ foreach ($cases as [$name, $candidate, $existing, $reject]) {
 
 echo "ConfigurationConflictPolicy: {$passed}/" .
     count($cases) . " PASS.\n";
+
+// DWI-04I: deliberate synthetic failure; diagnostic branch only. DO NOT MERGE.
+fwrite(STDERR, "DWI-04I: INTENTIONAL CI FAILURE (exit 42)\n");
+exit(42);
