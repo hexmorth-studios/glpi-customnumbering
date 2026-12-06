@@ -413,8 +413,57 @@ try {
         'Independent Request state unchanged'
     );
 
+    echo "=== VERIFY ENABLE/DISABLE AFTER EXHAUSTION ===\n";
+
+    $store::save($DB, 'request', 'REQ/', '1', '9', true);
+    $lastItemId = $itemId + 2;
+    $lastReference = $allocator::allocate($DB, 'request', 'Ticket', $lastItemId);
+
+    $exhaustedConfig = $byType($tables['configs'], 'request');
+    $exhaustedSequence = $byType($tables['sequences'], 'request');
+    $issuedReferences = $rows($tables['references']);
+
+    $check(
+        $lastReference === 'REQ/9' &&
+        ($getReference($lastItemId)['reference'] ?? null) === $lastReference &&
+        $exhaustedConfig !== null &&
+        (int) ($exhaustedSequence['next_number'] ?? 0) === 10,
+        'The final reference was issued and the counter is exhausted'
+    );
+
+    foreach ([false, true] as $enabled) {
+        $store::save($DB, 'request', 'REQ/', '1', '9', $enabled);
+        $savedConfig = $byType($tables['configs'], 'request');
+        $switch = ['is_enabled' => true];
+
+        $check(
+            $savedConfig !== null &&
+            (int) $savedConfig['is_enabled'] === (int) $enabled &&
+            array_diff_key($savedConfig, $switch) ===
+                array_diff_key($exhaustedConfig, $switch) &&
+            $byType($tables['sequences'], 'request') === $exhaustedSequence &&
+            $rows($tables['references']) === $issuedReferences,
+            ($enabled ? 'Re-enabling' : 'Disabling') .
+            ' an exhausted type changes only its enabled setting'
+        );
+    }
+
+    $exhaustedState = $snapshot();
+    $rejected = false;
+
+    try {
+        $allocator::allocate($DB, 'request', 'Ticket', $lastItemId + 1);
+    } catch (\InvalidArgumentException $error) {
+        $rejected = $error->getMessage() === 'Sequence exceeds configured digit length.';
+    }
+
+    $check(
+        $rejected && $snapshot() === $exhaustedState,
+        'An exhausted sequence cannot allocate or advance after re-enabling'
+    );
+
     echo "=== ConfigurationPostAssignmentIntegrationTest PASS ===\n";
-    echo "INFO: One test reference remains in scratch database.\n";
+    echo "INFO: Two test references remain in scratch database.\n";
     echo "INFO: Scratch database must be discarded after testing.\n";
 
 } finally {
