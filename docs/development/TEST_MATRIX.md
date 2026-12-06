@@ -6,6 +6,7 @@ Test inventory source: b8e342e669c6b6931efda3321fbf4703dd9cec8b. Integration tar
 |---|---|---|
 | ConfigurationConflictPolicyTest | Quick | standalone |
 | ConfigurationLockPolicyTest | Quick | standalone |
+| ConfigurationPageTest | Quick | standalone with temporary GLPI stubs |
 | ConfigurationValidatorTest | Quick | standalone |
 | CounterPolicyTest | Quick | standalone |
 | ReferenceEligibilityPolicyTest | Quick | standalone |
@@ -25,7 +26,7 @@ Test inventory source: b8e342e669c6b6931efda3321fbf4703dd9cec8b. Integration tar
 
 ## Automation design
 
-1. Quick runner: explicit eight-file allowlist, lint all tracked PHP, process timeout and nonzero exit propagation; no integration scripts or workers executed. Run only inside an approved isolated environment. Track script results, not inferred assertion counts.
+1. Quick runner: explicit allowlist, lint all tracked PHP, process timeout and nonzero exit propagation; no integration scripts or workers executed. Run only inside an approved isolated environment. Track script results, not inferred assertion counts.
 2. Integration runner (not implemented): independent fresh fixtures for rollback allocator, eligibility/tab, committed store+post-assignment pair, runtime checks and separate worker scenarios. Validate DB identity, network, mounts, image digest, exact fixture prerequisites before running. Fail closed; no reuse of existing volumes. Capture observed row snapshots, worker synchronization outcomes and exit codes; clean only resources owned by the run after evidence retention.
 3. Lifecycle and release suite (not implemented): native install/activation/deactivation/uninstall/reinstall and upgrade, integrity, browser smoke, packaging and explicit version matrix. Do not equate quick CI with release readiness.
 
