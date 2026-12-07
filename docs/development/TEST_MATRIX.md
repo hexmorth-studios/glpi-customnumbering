@@ -28,6 +28,8 @@ The existing coverage starts from the DWI-04A inventory and includes later regre
 
 Retain all listed coverage. Add the following checks under the independently authorised [milestones](ROADMAP.md#technical-milestones). Record actual test outcomes and distinguish standalone, database-backed, and owner browser evidence.
 
+Use the [visual acceptance checklist](UI_ACCEPTANCE.md) for UI-specific criteria, methods, and evidence. Quick checks on the existing code and review of the approved concept are separate from acceptance of the future interface.
+
 | Area | Evidence |
 |---|---|
 | Permissions and step-up | Automated checks for fallback, bypass, replay, expiry, and revoked rights. Browser checks for each claimed strong local or external GLPI authentication path. |

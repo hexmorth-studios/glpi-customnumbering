@@ -5,6 +5,8 @@ This is the Hexmorth Studios GLPI plugin `customnumbering`, licensed GPL-3.0-or-
 
 Use the [v1.0 requirements](docs/product/REQUIREMENTS.md) and [development documentation](docs/development/WORKFLOW.md#v10-documents) as the source of truth for future milestones. Check the [task register](docs/development/TASKS.md) for a separate owner authorisation before starting a milestone.
 
+For authorised UI work, follow the [visual design](docs/product/UI_DESIGN.md) and [acceptance checklist](docs/development/UI_ACCEPTANCE.md).
+
 ## Scope and permissions
 - Work from an explicitly approved task with scope, acceptance criteria and permitted operations. A roadmap, ticket or skill is not authorization. If no approved task is provided, restrict work to permitted read-only discovery and proposals.
 - Use a dedicated task branch/worktree based on develop, separate from any live bind mounts. Inspect Git status and baseline; do not overwrite unrelated changes or discard work. Stop on unexpected state, scope conflict or failed safety checks.
