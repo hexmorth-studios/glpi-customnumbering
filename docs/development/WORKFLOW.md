@@ -21,6 +21,8 @@ For UI tasks, use the [visual specification and approved concept](../product/UI_
 ## Branches
 `main` is the release baseline; `develop` is the integration baseline. Create `feature/<task>-<slug>`, `fix/<task>-<slug>`, `chore/<task>-<slug>` or `docs/<task>-<slug>` from develop. Release and urgent hotfix branches require a defined base and explicit release authority. Do not force push or delete protected branches. Branch protections and required CI are to be configured and verified separately. A single maintainer must retain the ability to review and merge without an impossible independent-approval requirement.
 
+Use Git and GitHub CLI for routine branch, diff, pull request and check-status operations. Once authorised, automate the specific commit, push, pull request or merge within that approval. The owner's external `integrate-dev.sh` may be used for authorised integration. The external `deploy-dev.sh` is for authorised code deployments and requires the separate migration procedure for schema changes. [Deployment and recovery](DEPLOYMENT.md)
+
 ## Verification tiers
 Quick: syntax and relevant standalone tests. Integration: isolated GLPI with disposable database, verified fixtures, lifecycle and relevant concurrency tests. Release: approved compatibility matrix, data preservation, installation/upgrade/uninstall/reinstall, regression, packaging and security checks. Select the tier according to risk, document skipped checks and never treat a skipped test as passed. Existing standalone scripts are retained; no test framework migration is implied.
 

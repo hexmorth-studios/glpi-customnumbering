@@ -8,7 +8,7 @@
 
 declare(strict_types=1);
 
-define('PLUGIN_CUSTOMNUMBERING_VERSION', '0.1.1-beta.1');
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0-dev');
 
 function plugin_init_customnumbering(): void
 {
@@ -78,5 +78,8 @@ function plugin_customnumbering_check_prerequisites(): bool
 function plugin_customnumbering_check_config(
     bool $verbose = false
 ): bool {
-    return true;
+    global $DB;
+    require_once __DIR__ . '/src/StorageSchema.php';
+
+    return $DB instanceof DBmysql && \GlpiPlugin\Customnumbering\StorageSchema::isReady($DB);
 }

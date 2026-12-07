@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace GlpiPlugin\Customnumbering;
 
+use DBmysql;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -62,15 +64,16 @@ final class TicketColumnLabel
         };
 
         try {
-            $values = \Config::getConfigurationValues(
-                self::CONTEXT
-            );
+            global $DB;
+            require_once __DIR__ . '/StorageSchema.php';
 
-            if (!is_array($values)) {
-                return $default;
+            if ($DB instanceof DBmysql && StorageSchema::isReady($DB)) {
+                $row = $DB->request(['FROM' => StorageSchema::SETTINGS, 'WHERE' => ['name' => $key]])->current();
+                $configured = $row['value'] ?? null;
+            } else {
+                $values = \Config::getConfigurationValues(self::CONTEXT);
+                $configured = $values[$key] ?? null;
             }
-
-            $configured = $values[$key] ?? null;
 
             if (!is_string($configured) || $configured === '') {
                 return $default;
@@ -81,6 +84,55 @@ final class TicketColumnLabel
         } catch (Throwable $error) {
             // Display configuration must never break GLPI lists.
             return $default;
+        }
+    }
+
+    public static function saveAll(DBmysql $db, array $values, int $actor): void
+    {
+        require_once __DIR__ . '/StorageSchema.php';
+        StorageSchema::requireReady($db);
+
+        if ($actor < 1 || count($values) !== count(StorageSchema::LABELS)) {
+            throw new InvalidArgumentException('Invalid reference column settings.');
+        }
+        $labels = [];
+        foreach (StorageSchema::LABELS as $name => $_default) {
+            $labels[$name] = self::validate($values[$name] ?? '');
+        }
+
+        $settings = StorageSchema::SETTINGS;
+        $db->beginTransaction();
+        try {
+            $before = [];
+            $after = [];
+            foreach ($labels as $name => $value) {
+                $row = $db->doQuery("SELECT value FROM `$settings` WHERE name = '$name' FOR UPDATE")->fetch_assoc();
+                if ($row === null) {
+                    throw new RuntimeException('Reference column settings are unavailable.');
+                }
+                if ($row['value'] === $value) {
+                    continue;
+                }
+                if (!$db->update($settings, ['value' => $value], ['name' => $name])) {
+                    throw new RuntimeException('Reference column names could not be saved.');
+                }
+                $before[$name] = $row['value'];
+                $after[$name] = $value;
+            }
+            if ($after !== [] && !$db->insert(StorageSchema::AUDIT, [
+                'actor_id' => $actor,
+                'action' => 'update_column_labels',
+                'value_before' => json_encode($before, JSON_THROW_ON_ERROR),
+                'value_after' => json_encode($after, JSON_THROW_ON_ERROR),
+                'outcome' => 'success',
+                'affected_count' => count($after),
+            ])) {
+                throw new RuntimeException('Reference column audit event could not be saved.');
+            }
+            $db->commit();
+        } catch (Throwable $error) {
+            $db->rollBack();
+            throw $error;
         }
     }
 }

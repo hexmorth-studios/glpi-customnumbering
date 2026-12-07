@@ -22,6 +22,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         ->checkReAuthenticationOrRedirect();
 
     try {
+        require_once dirname(__DIR__) . '/src/StorageSchema.php';
+        \GlpiPlugin\Customnumbering\StorageSchema::requireReady($DB);
+
         // Display labels are independent of locked counters.
         if (($_POST['cn_action'] ?? null) === 'save_label') {
             require_once dirname(__DIR__) .
@@ -49,23 +52,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $values[$key] = $policy::validate($_POST[$key]);
             }
 
-            \Config::setConfigurationValues(
-                'plugin:customnumbering',
-                $values
-            );
-
-            foreach ($values as $key => $label) {
-                $saved = \Config::getConfigurationValue(
-                    'plugin:customnumbering',
-                    $key
-                );
-
-                if ($saved !== $label) {
-                    throw new \RuntimeException(
-                        'Reference column names could not be saved.'
-                    );
-                }
-            }
+            $policy::saveAll($DB, $values, (int) \Session::getLoginUserID());
 
             \Session::addMessageAfterRedirect(
                 'Reference column names saved successfully.'

@@ -31,6 +31,11 @@ namespace {
             }
         }
 
+        public static function getLoginUserID(): int
+        {
+            return 1;
+        }
+
         public static function addMessageAfterRedirect(string $message): void
         {
             self::$message = $message;
@@ -82,9 +87,40 @@ namespace {
     {
         public int $saveAttempts = 0;
 
+        public function tableExists(string $table): bool
+        {
+            return $table === 'glpi_plugin_customnumbering_schema';
+        }
+
+        public function beginTransaction(): void {}
+        public function commit(): void {}
+        public function rollBack(): void {}
+
+        public function doQuery(string $query): object
+        {
+            preg_match("/WHERE name = '([^']+)'/", $query, $parts);
+            return new class(Config::$labels[$parts[1]] ?? null) {
+                public function __construct(private ?string $value) {}
+                public function fetch_assoc(): array { return ['value' => $this->value]; }
+            };
+        }
+
+        public function update(string $table, array $values, array $where): bool
+        {
+            Config::$labels[$where['name']] = $values['value'];
+            return true;
+        }
+
+        public function insert(string $table, array $values): bool
+        {
+            return $table === 'glpi_plugin_customnumbering_audit';
+        }
+
         public function request(array $query): ArrayIterator
         {
             $rows = match ($query['FROM']) {
+                'glpi_plugin_customnumbering_schema' => [['version' => 1, 'phase' => 'ready']],
+                'glpi_plugin_customnumbering_settings' => [['value' => Config::$labels[$query['WHERE']['name']] ?? null]],
                 'glpi_plugin_customnumbering_configs' => [
                     [
                         'record_type' => 'incident', 'prefix' => 'INC-',
