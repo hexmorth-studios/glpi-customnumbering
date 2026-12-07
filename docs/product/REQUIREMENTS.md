@@ -2,6 +2,12 @@
 
 Custom Numbering gives GLPI 12 administrators control over human-readable references for Incident, Request, Change, and Problem. It supports fresh installations and upgrades from the published beta. This document describes the approved v1.0 design. Implementation requires the authorisation recorded in the [task register](../development/TASKS.md).
 
+## v1.0 scope freeze
+
+The owner froze v1.0 around **Configuration**, **Operations**, and **Audit Logs**. Implementing the approved visual mock-up within native GLPI components and security constraints is a mandatory v1.0 deliverable. Prioritise working functionality, visual implementation, data integrity, published beta upgrade compatibility, and GLPI Marketplace readiness.
+
+Sensitive administrative operations require verified fresh GLPI-native password confirmation. Additional confirmation methods are deferred to future versions. Keep unsupported methods safely gated and preserve native permissions, CSRF protection, and existing security controls.
+
 ## Numbering
 
 Each record type has an independent sequence. Native GLPI IDs and previously issued references are immutable. The initial custom number is independent of the native ID.

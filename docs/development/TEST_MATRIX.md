@@ -9,6 +9,7 @@ The existing coverage starts from the DWI-04A inventory and includes later regre
 | ConfigurationPageTest | Quick | standalone with temporary GLPI stubs |
 | ConfigurationValidatorTest | Quick | standalone |
 | CounterPolicyTest | Quick | standalone |
+| OperationIntentTest | Quick | Standalone M1 binding, expiry, single-use and bypass checks |
 | ReferenceEligibilityPolicyTest | Quick | standalone |
 | ReferenceFormatterTest | Quick | standalone |
 | TicketColumnLabelTest | Quick | standalone |
@@ -24,6 +25,16 @@ The existing coverage starts from the DWI-04A inventory and includes later regre
 | ConcurrentSaveWorker | Worker | TEST-A-/TEST-B- arguments, .GLPI-T4-start signal; committed configuration writes; dedicated controller |
 | ReferenceAllocatorConcurrencyWorker | Worker | Roles A/B, .GLPI-029-P3-release-A signal, outer transactions; dedicated controller |
 
+## M1 security fixture
+
+Install the existing beta plugin and copy `tests/fixtures/m1` into a disposable GLPI 12.0.2 fixture as the companion plugin `cnm1proof`. Install and activate both through the native plugin console in that fixture. The companion hook has no schema installation. The fixture-only CLI helper registers its native profile grants and users in the named M1 scratch database after checking the database and active fixture plugin.
+
+Use the approved GLPI test and MariaDB images already present on the server. The HTTP harness expects dedicated `cn-m1-glpi` and `cn-m1-db` containers on the internal `cn-m1-net` network and named `cn-m1-glpi-data` and `cn-m1-db-data` volumes. The database alias is `db`, and the scratch database is `glpi_customnumbering_scratch_m1`. The harness validates image identities, network and volumes before issuing requests. Generate unique synthetic passwords for `admin`, `audit`, `scoped`, `denied` and `external` in a private JSON file. Pass the JSON on standard input to the fixture's `fixture-state.php seed` with `GLPI_CUSTOMNUMBERING_M1=ALLOW_FIXTURE`.
+
+The external path uses [the fixture Apache configuration](../../tests/fixtures/m1/external-httpd.conf) and a private htpasswd file with the synthetic external user. Apache sets `REMOTE_USER` only after its own password check. Keep both endpoints inside the fixture network or a private owner tunnel. Run `python3 tests/fixtures/m1/http-checks.py --glpi-image <approved-local-image> <private-fixture-password-file>` from the Docker host. The harness checks native HTTP responses and compares before-and-after state. It does not execute the browser's replay JavaScript. See the [owner browser checklist](UI_ACCEPTANCE.md#m1-owner-browser-checks) for that step.
+
+The M1 run passed 44 PHP syntax checks and all ten quick scripts, including 17 intent assertions, on PHP 8.5.4. The isolated GLPI 12.0.2 and MariaDB 11.8.9 HTTP fixture passed 58 checks on PHP 8.5.12. The native runtime, allocator, eligibility, reference tab, configuration store and post-assignment scripts all passed on isolated fixtures. The legacy worker scenarios require their dedicated controllers and were not run. The owner reported 23/23 [browser checks](UI_ACCEPTANCE.md#m1-owner-browser-results).
+
 ## v1.0 verification
 
 Retain all listed coverage. Add the following checks under the independently authorised [milestones](ROADMAP.md#technical-milestones). Record actual test outcomes and distinguish standalone, database-backed, and owner browser evidence.
@@ -32,7 +43,7 @@ Use the [visual acceptance checklist](UI_ACCEPTANCE.md) for UI-specific criteria
 
 | Area | Evidence |
 |---|---|
-| Permissions and step-up | Automated checks for fallback, bypass, replay, expiry, and revoked rights. Browser checks for each claimed strong local or external GLPI authentication path. |
+| Permissions and step-up | Automated checks for fallback, bypass, replay, expiry, and revoked rights. Browser checks for verified native password confirmation and denial for unsupported methods. |
 | Upgrade and recovery | Disposable fresh and published-beta fixtures. Verify native IDs, references, counters, labels, and audit history. Exercise interrupted migration, recovery, and uninstall/reinstall. |
 | Configuration and audit | Standalone policy coverage, transactional database checks, and browser verification for validation, retained values, editability before first issue or reservation, locked settings, and audit filtering. |
 | Series rotation | Database checks for distinct prefixes, counter preservation, immutable prior references, and races with live allocation. Browser checks for reason and strong confirmation. |

@@ -1,0 +1,12 @@
+# The installable Git archive includes only the runtime and its accompanying notices.
+/* export-ignore
+/front -export-ignore
+/public -export-ignore
+/src -export-ignore
+/hook.php -export-ignore
+/setup.php -export-ignore
+/CHANGELOG.md -export-ignore
+/CONTRIBUTING.md -export-ignore
+/LICENSE -export-ignore
+/README.md -export-ignore
+/SECURITY.md -export-ignore

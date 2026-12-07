@@ -2,7 +2,7 @@
 # Quick checks only; run in an approved isolated PHP environment.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-for tool in git php timeout mktemp; do
+for tool in git php timeout mktemp tar sed sort diff; do
   command -v "$tool" >/dev/null || { echo "STOP: $tool not available." >&2; exit 1; }
 done
 php -v | sed -n '1p'
@@ -25,6 +25,7 @@ tests=(
   ConfigurationPageTest
   ConfigurationValidatorTest
   CounterPolicyTest
+  OperationIntentTest
   ReferenceEligibilityPolicyTest
   ReferenceFormatterTest
   TicketColumnLabelTest
@@ -39,4 +40,10 @@ for name in "${tests[@]}"; do
   printf 'PASS: %s (exit 0)\n' "$name"
 done
 printf '\nQUICK PASS: %s/%s standalone scripts.\n' "${#tests[@]}" "${#tests[@]}"
+expected_package=$(git ls-files -- front public src hook.php setup.php CHANGELOG.md CONTRIBUTING.md LICENSE README.md SECURITY.md |
+  sed 's|^|customnumbering/|' | LC_ALL=C sort)
+archive_package=$(git archive --prefix=customnumbering/ HEAD |
+  tar -tf - | sed '/\/$/d' | LC_ALL=C sort)
+diff -u <(printf '%s\n' "$expected_package") <(printf '%s\n' "$archive_package")
+echo 'PASS: Installable archive matches allowlisted package files.'
 echo 'NOT RUN: GLPI runtime, database integration, fixture, concurrency, lifecycle, browser and compatibility checks.'

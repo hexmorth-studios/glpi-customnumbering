@@ -26,5 +26,9 @@ Quick: syntax and relevant standalone tests. Integration: isolated GLPI with dis
 
 Use the [test matrix](TEST_MATRIX.md) for coverage and the [result template](RESULT_TEMPLATE.md) for evidence. Close each implementation milestone with automated results and manual browser instructions where applicable.
 
+## Installable package
+
+For an authorised release, export the reviewed commit with `git archive --format=tar.gz --prefix=customnumbering/ <approved-release-commit>`. The root allowlist in `.gitattributes` limits the export to runtime paths and accompanying notices. Build the installable package from that export. Verify the archive inventory before publishing. The quick-checks workflow compares the Git archive against the tracked runtime and notice files, so it detects an omitted runtime file or an unexpected file such as a fixture.
+
 ## Public/private boundary
 Public tasks, documentation and CI logs must be sanitized. Private operational records, internal hostnames/paths, credentials, customer data, historical backups and unpublished vulnerability evidence stay in separate controlled storage. Do not put private files in a public branch, PR or artifact. Use least-privilege credentials and a dedicated environment for agent execution. AGENTS.md is guidance, not a technical sandbox.
