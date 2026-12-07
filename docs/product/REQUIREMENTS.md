@@ -28,3 +28,5 @@ The active series is editable until it issues or reserves its first reference. P
 - **Audit Logs** provides read-only, paginated search and filtering for authorised viewers. Retain events across upgrades and uninstall/reinstall. Default to indefinite retention subject to documented organisational retention and privacy obligations.
 
 Use native GLPI components in light and dark themes. Preserve native ID navigation and search behaviour when presenting custom references in lists and detail headings. The [roadmap](../development/ROADMAP.md) tracks the preview and display backlog. The [test matrix](../development/TEST_MATRIX.md) defines verification for fresh and upgraded installations.
+
+The [visual design](UI_DESIGN.md) describes the owner-approved concept and UI states. The [visual acceptance checklist](../development/UI_ACCEPTANCE.md) defines evidence by milestone.

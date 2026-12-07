@@ -13,5 +13,6 @@ The owner approved these product decisions. The [task register](TASKS.md) record
 | Audit retention | Retain indefinitely by default, subject to documented organisational retention and privacy obligations. Preserve history through upgrade and uninstall/reinstall. | Routine editing and deletion are unavailable. Configurable retention and CSV export are deferred. |
 | Upgrade and recovery | Use non-destructive migrations and rehearse migration-aware deployment and recovery before development schema deployment. | The code-only deployment runner cannot restore database state. |
 | Verification | Preserve existing regression coverage. Test 100, 10,000, and 100,000 records, with an optional 1,000,000-record run if resources permit. | Record automated evidence and provide owner browser checks for applicable milestones. |
+| Visual direction | Use the owner-approved concept as visual direction within native GLPI components, themes, and security constraints. | Follow the [visual specification](../product/UI_DESIGN.md) and [acceptance checklist](UI_ACCEPTANCE.md). GLPI owns the step-up prompt. Example values in the concept are illustrative. |
 
 Keep operational approvals and evidence in [TASKS.md](TASKS.md). Record later changes here with the owner decision, affected requirements, and verification impact.

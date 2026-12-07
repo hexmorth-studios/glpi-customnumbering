@@ -4,9 +4,10 @@ This register records approval and review status. A roadmap entry or an approved
 
 | Task | State | Evidence or next decision |
 |---|---|---|
-| M0 — Complete CN-BUG-002 | Authorised, pending owner review and integration | PHP lint 35/35, quick scripts 9/9, configuration page checks 10/10, and owner browser checks 21/21. Review the focused fix commit and CI before integration. |
-| M0 — Establish permanent v1.0 documentation | Authorised, pending owner review and integration | Review the documentation commit separately from the bug fix. |
-| M1 — Security and compatibility proof | Awaiting separate owner authorisation | Start after M0 integration. Confirm the supported GLPI build and step-up verification matrix. |
+| M0 — Complete CN-BUG-002 | Integrated | PHP lint 35/35, quick scripts 9/9, configuration page checks 10/10, and owner browser checks 21/21. Integrated through [PR #6](https://github.com/hexmorth-studios/glpi-customnumbering/pull/6). |
+| M0 — Establish permanent v1.0 documentation | Integrated | Product documentation and agent scope were reviewed separately from the bug fix in [PR #6](https://github.com/hexmorth-studios/glpi-customnumbering/pull/6). |
+| M0-UI — Visual design foundation | Local documentation awaiting owner review | Approved concept retained. See the [visual specification](../product/UI_DESIGN.md) and [acceptance checklist](UI_ACCEPTANCE.md). |
+| M1 — Security and compatibility proof | Awaiting separate owner authorisation | Verify supported GLPI build, step-up paths, and native UI capabilities. |
 | M2–M6 | Planned | Authorise each milestone separately after its dependencies are verified. |
 
-M0 authorises local work, verification, and publication of the task branch for review. Merge and release decisions remain with the owner. See the [roadmap](ROADMAP.md) for milestone scope and acceptance.
+M0-UI authorises local documentation and verification only. Committing, publication, and UI implementation require separate owner authorisation. See the [roadmap](ROADMAP.md) for milestone scope and acceptance.

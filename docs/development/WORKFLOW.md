@@ -6,6 +6,8 @@ The public contribution rules in CONTRIBUTING.md and SECURITY.md remain applicab
 
 Use the [product requirements](../product/REQUIREMENTS.md), [architecture](ARCHITECTURE.md), and [security model](SECURITY_MODEL.md) as the approved design. The [roadmap](ROADMAP.md) records dependencies, the [decision register](DECISIONS.md) records owner decisions, and the [task register](TASKS.md) records separate authorisation for each milestone. Follow the [deployment and recovery requirements](DEPLOYMENT.md) for any authorised rollout. A check passing in one scope does not authorise the next milestone.
 
+For UI tasks, use the [visual specification and approved concept](../product/UI_DESIGN.md) and report evidence against the [visual acceptance checklist](UI_ACCEPTANCE.md).
+
 | Step | Responsibility | Output |
 |---|---|---|
 | Define | Owner + planning assistant | Approved task with baseline and scope |
