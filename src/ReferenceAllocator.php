@@ -96,10 +96,16 @@ final class ReferenceAllocator
                 return null;
             }
 
+            $mode = $config['numbering_mode'] ?? 'advanced';
+            if (array_key_exists('numbering_mode', $config) && !in_array($mode, StorageSchema::MODES, true)) {
+                throw new RuntimeException('Numbering mode is unavailable.');
+            }
+
             // A record below the configured GLPI ID threshold
             // must not consume a sequence number.
             // Existing references were already checked above.
-            if (!ReferenceEligibilityPolicy::allows(
+            if ($mode === 'advanced'
+                && !ReferenceEligibilityPolicy::allows(
                 $itemId,
                 $config['min_glpi_id'] ?? ''
             )) {
@@ -129,6 +135,13 @@ final class ReferenceAllocator
                 );
             }
 
+            $attribution = array_key_exists('active_series_id', $config)
+                ? ['series_id' => $config['active_series_id']]
+                : [];
+            if ($attribution !== [] && $attribution['series_id'] === null) {
+                throw new RuntimeException('Numbering series is unavailable.');
+            }
+
             if ($db->insert(
                 self::REFERENCE_TABLE,
                 [
@@ -137,7 +150,7 @@ final class ReferenceAllocator
                     'record_type' => $recordType,
                     'sequence_number' => $number,
                     'reference' => $reference,
-                ]
+                ] + $attribution
             ) === false) {
                 throw new RuntimeException(
                     'Could not store the generated reference.'

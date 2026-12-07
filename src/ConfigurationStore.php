@@ -31,7 +31,8 @@ final class ConfigurationStore
         string $digits,
         string $startNumber,
         bool $enabled,
-        string $minGlpiId = '1'
+        string $minGlpiId = '1',
+        ?string $mode = null
     ): void {
         $config = ConfigurationValidator::validate(
             $recordType,
@@ -71,6 +72,28 @@ final class ConfigurationStore
                 'LIMIT' => 1,
             ])->current() !== null;
 
+            $seriesId = $oldConfig['active_series_id'] ?? null;
+            if ($oldConfig !== null && array_key_exists('active_series_id', $oldConfig)) {
+                if ($seriesId === null) {
+                    throw new RuntimeException('Numbering series is unavailable.');
+                }
+                $hasReferences = $hasReferences || $db->request([
+                    'FROM' => StorageSchema::OPERATIONS,
+                    'WHERE' => ['series_id' => $seriesId, 'NOT' => ['confirmed_at' => null]],
+                    'LIMIT' => 1,
+                ])->current() !== null;
+            }
+
+            if ($mode !== null) {
+                if ($seriesId === null || !in_array($mode, StorageSchema::MODES, true)) {
+                    throw new \InvalidArgumentException('Invalid numbering mode or unavailable series.');
+                }
+                if ($hasReferences && $mode !== $oldConfig['numbering_mode']) {
+                    throw new RuntimeException('Numbering mode is locked after allocation or reservation.');
+                }
+                $config['numbering_mode'] = $mode;
+            }
+
             // Enforce permanent numbering settings protection
             // after the first assigned reference.
             // This check runs inside the locked save transaction.
@@ -101,7 +124,11 @@ final class ConfigurationStore
             );
 
             if ($oldConfig === null) {
-                // First-time configuration.
+                require_once __DIR__ . '/StorageSchema.php';
+                if (StorageSchema::isReady($db)) {
+                    throw new RuntimeException('Numbering series is unavailable.');
+                }
+                // First-time configuration in the beta schema.
                 $success = $db->insert(
                     self::CONFIG_TABLE,
                     $config
@@ -131,6 +158,23 @@ final class ConfigurationStore
                 // CounterPolicy permits changing its start.
                 $values = $config;
                 unset($values['record_type']);
+
+                $changed = array_filter($values, static fn ($value, $key) =>
+                    (string) $value !== (string) $oldConfig[$key], ARRAY_FILTER_USE_BOTH);
+                if ($seriesId !== null && $changed !== []) {
+                    $revision = (int) $oldConfig['config_revision'];
+                    if ($revision < 1 || $revision === PHP_INT_MAX) {
+                        throw new RuntimeException('Numbering configuration revision is unavailable.');
+                    }
+                    $values['config_revision'] = $revision + 1;
+                    $seriesValues = array_intersect_key($changed, array_flip(['prefix', 'digits', 'start_number', 'min_glpi_id']));
+                    if (isset($changed['numbering_mode'])) {
+                        $seriesValues['mode'] = $changed['numbering_mode'];
+                    }
+                    if ($seriesValues !== [] && !$db->update(StorageSchema::SERIES, $seriesValues, ['id' => $seriesId])) {
+                        throw new RuntimeException('Could not update active numbering series.');
+                    }
+                }
 
                 if ($db->update(
                     self::CONFIG_TABLE,

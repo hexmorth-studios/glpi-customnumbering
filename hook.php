@@ -12,8 +12,19 @@ function plugin_customnumbering_install(): bool
 {
     global $DB;
 
+    foreach (['StorageSchema.php', 'SeriesStatistics.php', 'StorageMigration.php'] as $file) {
+        require_once __DIR__ . '/src/' . $file;
+    }
+
+    return \GlpiPlugin\Customnumbering\StorageMigration::run($DB, plugin_customnumbering_install_legacy(...));
+}
+
+function plugin_customnumbering_install_legacy(bool $resumeFresh): bool
+{
+    global $DB;
+
     // Only fully absent or fully present schemas are supported.
-    // Partial schemas require investigation before any DDL.
+    // A journalled, empty fresh installation may resume its additive DDL.
     $managedTables = [
         'glpi_plugin_customnumbering_configs',
         'glpi_plugin_customnumbering_sequences',
@@ -28,7 +39,7 @@ function plugin_customnumbering_install(): bool
         }
     }
 
-    if ($presentCount !== 0 && $presentCount !== 3) {
+    if (!$resumeFresh && $presentCount !== 0 && $presentCount !== 3) {
         throw new RuntimeException(
             'Incomplete Custom Numbering schema; ' .
             'manual investigation required.'
@@ -42,7 +53,7 @@ function plugin_customnumbering_install(): bool
         'problem' => 'PRB-',
     ];
 
-    $seedDefaults = $presentCount === 0;
+    $seedDefaults = $presentCount < 3;
 
     if ($presentCount === 3) {
         // Check pre-existing structure before any migration.
@@ -529,6 +540,8 @@ function plugin_customnumbering_item_add(CommonDBTM $item): void
             );
         }
 
+        require_once $source . 'StorageSchema.php';
+        \GlpiPlugin\Customnumbering\StorageSchema::requireReady($DB);
         $handler::handle($item, $DB);
 
     } catch (Throwable $error) {
