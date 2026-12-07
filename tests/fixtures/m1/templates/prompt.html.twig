@@ -1,0 +1,3 @@
+{# SPDX-License-Identifier: GPL-3.0-or-later #}
+{% include 'pages/reauth/password_form.html.twig' %}
+<input type="hidden" name="cnm1proof_challenge" value="{{ session('cnm1proof_intent').id }}">

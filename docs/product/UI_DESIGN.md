@@ -8,7 +8,7 @@ Give administrators a clear view of the selected record type, its numbering stat
 
 ![Approved concept showing light and dark configuration layouts, a record-type selector, a historical preview panel, and a Start new series panel](design/v1.0-ui-concept.png)
 
-The concept establishes the hierarchy of the three primary tabs, a record-type selector beside the active panel, and summaries for the current series, preview, and capacity. The two side panels illustrate separate Operations workflows. Use the layout as direction and let native GLPI components determine the exact spacing, colours, and panel geometry. The development badge, dates, references, and counts in the PNG are illustrative. Show actual version information and verified data where those elements are relevant. The supplied 1536 × 1024 PNG has SHA-256 `b659f121e42a9f45a9f7c1b518bbabd1cbe1c4d3c1be0092fc5b4797678936e1`.
+Implementing the approved mock-up is mandatory for v1.0. The concept establishes the hierarchy of the three primary tabs, a record-type selector beside the active panel, and summaries for the current series, preview, and capacity. The two side panels illustrate separate Operations workflows. Use the layout as direction and let native GLPI components determine the exact spacing, colours, and panel geometry. The development badge, dates, references, and counts in the PNG are illustrative. Show actual version information and verified data where those elements are relevant. The supplied 1536 × 1024 PNG has SHA-256 `b659f121e42a9f45a9f7c1b518bbabd1cbe1c4d3c1be0092fc5b4797678936e1`.
 
 ## Navigation and permissions
 
@@ -114,7 +114,7 @@ Use consistent, safely escaped custom reference text in Incident, Request, Chang
 | Concept element | Native-compatible direction |
 |---|---|
 | Styled navigation, selector, and side panels | GLPI documents tab support. Use its actual page shell and components. M1 confirms the permitted tab integration, selector layout, and whether operation steps fit a native panel or should use a full page. |
-| Inline password field in Start new series | Replace the illustration with the native step-up handoff. M1 verifies supported local and external methods, strong verification evidence, replay and return behaviour, and denied or unavailable paths. A confirmation-only fallback is insufficient. |
+| Inline password field in Start new series | Replace the illustration with the native step-up handoff. M1 verified local GLPI password confirmation, replay and return behaviour, and denial of unsupported methods. A confirmation-only fallback is insufficient. |
 | Prototype range, counts, capacity, and badges | Keep the visual hierarchy. M1 confirms theme tokens, keyboard behaviour, and responsive component fit. M2 verifies the data needed to make statistics authoritative. The mock-up figures and badge colours are illustrative examples. |
 | Audit tab label and highlights | The PNG indicates where Audit Logs belongs. The read-only table, filters, permissions, and states follow this specification and the security model. |
 

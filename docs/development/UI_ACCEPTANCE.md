@@ -19,10 +19,46 @@ For each result, capture the criterion ID, commit, GLPI build, fixture or profil
 
 | ID | Milestone | Scenario | Expected behaviour | Verification | Required evidence | Status |
 |---|---|---|---|---|---|---|
-| UI-AC-01 | M1 | Native component fit | The supported GLPI build provides a viable native tab, selector, and panel or page for the approved layout. Existing GLPI navigation remains in place. | Owner browser, visual | Capability notes and a scoped capture of the viable component choices and limitations. | NOT TESTED |
-| UI-AC-02 | M1 | Permissions and protected routes | Configuration, historical actions, series changes, and audit views enforce their applicable rights at the server. A direct unauthorised request or invalid CSRF action reveals no protected data and causes no write. | Automated, security | Results for allowed and denied profiles, direct URLs, and a rejected CSRF request. | NOT TESTED |
-| UI-AC-03 | M1 | Verified native step-up | A supported GLPI-native method proves fresh step-up for the matching actor and operation. Fallback, bypass, stale, mismatched, and replayed intent are denied. The plugin presents no credential field. | Security, automated, owner browser | Supported authentication matrix and positive and negative outcomes without secrets. | NOT TESTED |
-| UI-AC-04 | M1 | Component accessibility | The chosen native selector, tabs, and confirmation surface support visible focus, accessible labels, and keyboard entry and exit. A full-page fallback is identified if a native panel cannot support the flow. | Accessibility, owner browser | Keyboard and accessible-name observations with unresolved native limits recorded. | NOT TESTED |
+| UI-AC-01 | M1 | Native component fit | The supported GLPI build provides a viable native tab, selector, and panel or page for the approved layout. Existing GLPI navigation remains in place. | Owner browser, visual | PASS — owner-verified native shell, tabs, selector and full-page confirmation. Panel handoff remains unverified. |
+| UI-AC-02 | M1 | Permissions and protected routes | Configuration, historical actions, series changes, and audit views enforce their applicable rights at the server. A direct unauthorised request or invalid CSRF action reveals no protected data and causes no write. | Automated, security | PASS — automated server rights and CSRF tests, plus owner administrator and restricted browser checks in proof scope. |
+| UI-AC-03 | M1 | Verified native step-up | A supported GLPI-native method proves fresh step-up for the matching actor and operation. Fallback, bypass, stale, mismatched, and replayed intent are denied. The plugin presents no credential field. | Security, automated, owner browser | PASS — GLPI-native local password proof in HTTP and owner browser. Unsupported methods remain gated. |
+| UI-AC-04 | M1 | Component accessibility | The chosen native selector, tabs, and confirmation surface support visible focus, accessible labels, and keyboard entry and exit. A full-page fallback is identified if a native panel cannot support the flow. | Accessibility, owner browser | PASS — owner accessibility checks on the selected native controls and full-page confirmation. |
+
+### M1 observed evidence
+
+The fixture used the M1 diff over `2b90f9f`, GLPI 12.0.2, PHP 8.5.12 and MariaDB 11.8.9. The beta configuration route ran alongside the separate proof fixture.
+
+| Criterion | Observed result |
+|---|---|
+| UI-AC-01 | PASS — owner-verified native shell, tabs, selector and full-page confirmation. Panel handoff remains unverified. |
+| UI-AC-02 | PASS — automated server rights and CSRF tests, plus owner administrator and restricted browser checks in proof scope. |
+| UI-AC-03 | PASS — GLPI-native local password proof in HTTP and owner browser. Unsupported methods remain gated. |
+| UI-AC-04 | PASS — owner accessibility checks on the selected native controls and full-page confirmation. |
+
+### M1 owner browser results
+
+The owner reported **23/23 PASS** on the M1 fixture. These are owner-reported group totals. The automated evidence above covers the server-side outcomes independently.
+
+| Browser check group | Result | Criteria |
+|---|---|---|
+| Native interface | 6/6 PASS | UI-AC-01 |
+| Accessibility | 5/5 PASS | UI-AC-04 |
+| Administrator verification | 6/6 PASS | UI-AC-02, UI-AC-03 |
+| Restricted authentication | 6/6 PASS | UI-AC-02, UI-AC-03 |
+
+The results cover the selected full-page confirmation on GLPI 12.0.2. Panel handoff, the final implementation of the approved mock-up, and production operation and audit routes remain subject to the later milestones.
+
+### M1 owner browser checks
+
+Use the isolated fixture and fixture-only credentials. The proof overview is at `/plugins/cnm1proof/front/proof.php`. The beta settings page is at `/plugins/customnumbering/front/config.php`. Use separate browser profiles for each account and for the Apache external sign-in endpoint.
+
+1. Sign in as `cnm1-admin`. In the proof overview, switch among **Configuration**, **Operations** and **Audit Logs**. Verify the GLPI shell stays visible and the configuration link opens the beta form. In Operations, open both operation proof pages. Check the four record types in order, the confirmation review, and the native full-page verification handoff. Capture the overview and one review in light and dark themes at desktop and a narrow viewport. Record viewport and zoom.
+2. Tab to each control and back out with Shift+Tab. Check the desktop tabs and the compact **Select a tab** at narrow width. Inspect the computed accessible names for the tab controls, **Record type**, **Reason**, acknowledgement, **Verify with GLPI**, and the native password control. Use arrow keys on the record selector. Verify visible focus, keyboard activation, access to **Cancel**, and usable focus after returning. Record missing names, focus traps or clipping. Retain the full-page confirmation when a panel cannot support the flow.
+3. In a fresh local session, choose a record type, enter a synthetic reason and acknowledge the proof. Select **Verify with GLPI**, cancel once, and check the return to the proof overview. Repeat with a wrong password and verify GLPI shows failure. Then enter the fixture password and confirm that the browser replays to **Verification complete**. Start the other operation immediately. It should prompt again. Review contains no credential field and successful proof changes no numbering data.
+4. Sign in as `cnm1-audit`. Check that Audit Logs is available, and that direct URLs to the beta configuration or either operation proof are denied. Repeat the restricted checks as `cnm1-denied`, and confirm that `cnm1-scoped` cannot reach either instance-wide confirmation. Use `/plugins/cnm1proof/front/confirm.php?operation=historical` and `/plugins/cnm1proof/front/confirm.php?operation=rotation`.
+5. Open the separate Apache-authenticated fixture endpoint and sign in as `cnm1-external`. Open either operation proof. Verify the unavailable state and absence of a continuation control. Provider-backed strong authentication beyond the verified local password path has no positive M1 browser case.
+
+Record outcomes under UI-AC-01 through UI-AC-04. Exclude credentials, active prompt identifiers and session details from screenshots or recordings. Record any later browser findings alongside the owner results.
 
 ## M2 — Verified UI data sources
 

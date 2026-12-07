@@ -2,6 +2,8 @@
 
 The roadmap orders the [approved requirements](../product/REQUIREMENTS.md) into independently verifiable milestones. The [task register](TASKS.md) records authority to act. Each implementation milestone closes with automated test evidence and manual browser instructions where applicable.
 
+The v1.0 scope is frozen around Configuration, Operations, and Audit Logs. Implement the approved visual mock-up within native GLPI constraints. Prioritise functioning workflows, visual implementation, data integrity, published beta upgrade compatibility, and Marketplace readiness. Further authentication methods are deferred.
+
 ## M0 — CN-BUG-002 and documentation foundation
 
 Integrate the verified form-retention fix and establish the permanent documentation and [agent scope update](../../AGENTS.md). Review the code and documentation as separate commits. Record the owner’s browser evidence and the automated results before integration.
@@ -14,12 +16,12 @@ Preserve the owner-approved concept and establish the [visual specification](../
 
 | Milestone | Dependencies and acceptance evidence |
 |---|---|
-| **M1 — Security and compatibility proof** | Start after M0 integration and authorisation. Prove native permissions and strong step-up on the supported GLPI build. Verify native tabs, component fit, and accessibility limitations. Automate rejection of fallback, bypass, replay, expired intents, and revoked rights. Provide browser steps for supported local and external-authentication paths. |
+| **M1 — Security and compatibility proof** | Start after M0 integration and authorisation. Prove native permissions and strong step-up on the supported GLPI build. Verify native tabs, component fit, and accessibility limitations. Automate rejection of fallback, bypass, replay, expired intents, and revoked rights. Verify GLPI-native password confirmation in the owner browser and fail-closed behaviour for unsupported methods. |
 | **M2 — Schema and upgrade** | Rehearse fresh install, published beta upgrade, interrupted migration, recovery, and uninstall/reinstall on disposable fixtures. Compare preserved native IDs, references, counters, labels, and audit history. Rehearse the migration-aware deployment procedure before a development schema deployment. |
 | **M3 — Configuration, audit, and UI** | Use the M1 security proof and M2 storage. Deliver all three modes, the record-type selector, verified series statistics, transactional audit, and native Configuration, Operations, and Audit Logs tabs. Verify activation, lock boundaries, retained form values, permission checks, audit filtering, reference display, and both themes. |
 | **M4 — Series rotation** | Build on the verified security, schema, and audit foundations. Test distinct namespaces, atomic switching, concurrent allocation, and preservation of retired counters and references. Provide browser steps for reason, confirmation, and before-and-after checks. |
 | **M5 — Historical preview and execution** | Verify previews before enabling jobs. Test all four types, live allocation during reservation, the migrated beta exception, restart, retry, and cancellation. Run the target workloads in the [test matrix](TEST_MATRIX.md) and provide browser steps for preview, confirmation, progress, and audit. |
-| **M6 — Release verification** | Run existing and new checks, rehearsed upgrades and lifecycle tests, and owner browser acceptance. Record tested GLPI and MariaDB versions and remaining gaps. Release requires separate owner approval. |
+| **M6 — Release verification** | Run existing and new checks, rehearsed upgrades and lifecycle tests, and owner browser acceptance. Verify the implemented mock-up and Marketplace readiness. Record tested GLPI and MariaDB versions and remaining gaps. Release requires separate owner approval. |
 
 ## Interface backlog
 

@@ -1,6 +1,6 @@
 # Security and audit model
 
-This document defines the approved v1.0 design. The [public security policy](../../SECURITY.md) remains the reporting channel. Sensitive operations remain gated until the native authentication proof in [Milestone 1](ROADMAP.md#technical-milestones) passes.
+This document defines the approved v1.0 design. The [public security policy](../../SECURITY.md) remains the reporting channel. Sensitive product operations remain gated until their authorised implementation integrates the verified [M1 proof](#m1-proof-on-glpi-1202).
 
 ## Permissions and confirmation
 
@@ -8,7 +8,7 @@ Preserve the GLPI configuration permission for ordinary settings. Add dedicated 
 
 Require a reason, explicit confirmation, and verified fresh GLPI-native step-up for historical execution and series rotation. Bind a short-lived, single-use server-side intent to the actor, session, operation, and approved revision. Check permissions and GLPI CSRF protection on the confirming request. Validate the intent and stale-state conditions again before writing.
 
-Test local and external authentication paths on the supported GLPI build. A confirmation-only fallback, a session expiry value alone, and a bypass setting cannot prove strong verification. Defer provider-specific SSO support where proof is unavailable. GLPI handles credential entry and verification. The plugin stores and logs no administrator passwords and accepts operation metadata separately from credentials. [GLPI native reauthentication](https://glpi-developer-documentation.readthedocs.io/en/latest/devapi/reauthentication.html)
+Use verified GLPI-native password confirmation for v1.0. Gate unsupported methods and defer further authentication development to future versions. A confirmation-only fallback, a session expiry value alone, and a bypass setting cannot prove strong verification. GLPI handles credential entry and verification. The plugin stores and logs no administrator passwords and accepts operation metadata separately from credentials. [GLPI native reauthentication](https://glpi-developer-documentation.readthedocs.io/en/latest/devapi/reauthentication.html)
 
 ## Audit events
 
@@ -21,3 +21,19 @@ Use allowlisted data and stable failure codes. Exclude raw request bodies, token
 Retain audit records **indefinitely by default, subject to documented organisational retention and privacy obligations**. Protect records from routine editing and deletion and preserve them through upgrades and uninstall/reinstall. Configurable retention and CSV export are deferred.
 
 Before enabling the feature, the operator records applicable retention and privacy obligations, who can read audit records, and who can approve exceptional handling. Any exception requires separate authorisation and a documented procedure that preserves traceability. Keep verification evidence and backups under the same access controls.
+
+## M1 proof on GLPI 12.0.2
+
+The isolated proof ran on GLPI 12.0.2, PHP 8.5.12 and MariaDB 11.8.9. GLPI's ordinary reauthentication window lasts 15 minutes. Its fallback grants the same window after a confirmation without an identity check. The native replay marker restores the original referer. The proof takes its evidence from the successful native password verification for the matching challenge. [GLPI reauthentication API](https://glpi-developer-documentation.readthedocs.io/en/latest/devapi/reauthentication.html)
+
+| Method | M1 result |
+|---|---|
+| GLPI local database password | Verified over HTTP and in the owner browser through GLPI's native prompt and verifier. A fixture-only strategy attaches the intent to the native form and delegates the credential request directly to GLPI's password verifier. |
+| Web server external sign-in using Apache Basic and GLPI `REMOTE_USER` | External login succeeded. GLPI selected its confirmation-only fallback. The fixture displayed the unavailable state, and both sensitive proof POSTs were denied even after native fallback confirmation. |
+| TOTP, LDAP, mail and CAS | Present in the tested build. Provider-backed verification and an operation-bound receipt were outside the tested paths. The proof rejects these methods. |
+| SAML, OAuth/OIDC, other provider strategies and API or CLI sessions | No supported strong proof established. Sensitive operations stay gated. |
+| Disabled reauthentication, existing native windows and native fallback | A standalone policy test denies the GLPI bypass flag. HTTP tests require fresh proof despite an open native window and deny confirmation-only and unbound requests. |
+
+The intent is stored in the PHP session for three minutes and binds the actor, active profile, session, operation, record type and saved configuration revision. Both operation routes and the synthetic audit view check the dedicated native profile grant and live recursive root assignment. Confirmation checks the live grant again after verification and consumes the receipt before returning success. Browser POSTs pass GLPI's origin and Fetch Metadata CSRF checks. The HTTP tests observed 403s for cross-site preparation, credential verification and replay. The plugin's proof pages accept operation metadata. GLPI supplies and verifies the password field.
+
+The companion fixture is under [tests/fixtures/m1](../../tests/fixtures/m1). Its proof reaches a synthetic success screen. The product has no historical execution, rotation or audit routes, no new profile grants and no product schema changes. Enabling either real operation requires a reviewed product integration of the proof and stale-state checks inside the writer transaction. See the [owner browser results](UI_ACCEPTANCE.md#m1-owner-browser-results).
