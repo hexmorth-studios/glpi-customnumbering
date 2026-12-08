@@ -16,7 +16,11 @@ function plugin_customnumbering_install(): bool
         require_once __DIR__ . '/src/' . $file;
     }
 
-    return \GlpiPlugin\Customnumbering\StorageMigration::run($DB, plugin_customnumbering_install_legacy(...));
+    \GlpiPlugin\Customnumbering\StorageMigration::run($DB, plugin_customnumbering_install_legacy(...));
+    require_once __DIR__ . '/src/AdminAccess.php';
+    \GlpiPlugin\Customnumbering\AdminAccess::install($DB);
+
+    return true;
 }
 
 function plugin_customnumbering_install_legacy(bool $resumeFresh): bool

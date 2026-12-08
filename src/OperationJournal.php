@@ -6,6 +6,8 @@ declare(strict_types=1);
 
 namespace GlpiPlugin\Customnumbering;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use DBmysql;
 
 final class OperationJournal
@@ -38,20 +40,76 @@ final class OperationJournal
         return $row;
     }
 
-    public static function auditPage(DBmysql $db, ?string $before = null): array
+    public static function operationsFor(DBmysql $db, string $type): array
     {
         StorageSchema::requireReady($db);
-        $where = '';
+        if (!in_array($type, StorageSchema::TYPES, true)) {
+            return [];
+        }
+
+        $operations = StorageSchema::OPERATIONS;
+        $candidates = StorageSchema::CANDIDATES;
+        return $db->doQuery(<<<SQL
+            SELECT o.id, o.status, o.series_id, o.committed_ordinal,
+                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id) AS candidate_count,
+                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id AND c.status = 'assigned') AS assigned,
+                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id AND c.status = 'skipped') AS skipped
+            FROM `$operations` o WHERE o.record_type = '$type' ORDER BY o.id DESC LIMIT 50
+            SQL)->fetch_all(MYSQLI_ASSOC);
+    }
+
+    public static function auditPage(
+        DBmysql $db,
+        ?string $before = null,
+        array $filters = [],
+        int $limit = 50,
+        ?DateTimeZone $zone = null
+    ): array {
+        StorageSchema::requireReady($db);
+        $conditions = [];
         if ($before !== null) {
             if (!self::validId($before)) {
-                throw new \InvalidArgumentException('Invalid audit cursor.');
+                throw new \InvalidArgumentException('Invalid audit page cursor.');
             }
-            $where = "WHERE id < $before";
+            $conditions[] = "a.id < $before";
         }
+
+        foreach ($filters as $field => $value) {
+            if ($value === '') {
+                continue;
+            }
+            if (!is_string($value)) {
+                throw new \InvalidArgumentException('Invalid audit filter.');
+            }
+            if (in_array($field, ['actor_id', 'operation_id'], true) && self::validId($value)) {
+                $conditions[] = "a.$field = $value";
+            } elseif ($field === 'record_type' && in_array($value, StorageSchema::TYPES, true)) {
+                $conditions[] = "a.record_type = '$value'";
+            } elseif (in_array($field, ['action', 'outcome'], true) && preg_match('/\A[a-z_]{1,64}\z/', $value)) {
+                $conditions[] = "a.$field = '$value'";
+            } elseif (in_array($field, ['from', 'through'], true)
+                && preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $value, $date)
+                && checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
+                if ($field === 'through') {
+                    // Advance the calendar date before resolving local midnight across DST changes.
+                    $value = (new DateTimeImmutable($value, new DateTimeZone('UTC')))->modify('+1 day')->format('x-m-d');
+                }
+                $epoch = (new DateTimeImmutable($value, $zone ?? new DateTimeZone('UTC')))->getTimestamp();
+                $comparison = $field === 'from' ? '>=' : '<';
+                $conditions[] = "UNIX_TIMESTAMP(a.date_creation) $comparison $epoch";
+            } else {
+                throw new \InvalidArgumentException('Enter a valid audit filter value.');
+            }
+        }
+        if (!empty($filters['from']) && !empty($filters['through']) && $filters['from'] > $filters['through']) {
+            throw new \InvalidArgumentException('The start date must be on or before the end date.');
+        }
+        $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
+        $limit = max(1, min(51, $limit));
         $events = [];
         $table = StorageSchema::AUDIT;
-        foreach ($db->doQuery("SELECT a.*, UNIX_TIMESTAMP(date_creation) AS created_epoch
-            FROM `$table` a $where ORDER BY id DESC LIMIT 50") as $row) {
+        foreach ($db->doQuery("SELECT a.*, u.name AS actor_name, UNIX_TIMESTAMP(a.date_creation) AS created_epoch
+            FROM `$table` a LEFT JOIN glpi_users u ON u.id = a.actor_id $where ORDER BY a.id DESC LIMIT $limit") as $row) {
             $row['date_creation'] = gmdate('Y-m-d\TH:i:s\Z', (int) $row['created_epoch']);
             unset($row['created_epoch']);
             foreach (['id', 'actor_id', 'affected_count', 'operation_id'] as $field) {

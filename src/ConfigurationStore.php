@@ -32,7 +32,8 @@ final class ConfigurationStore
         string $startNumber,
         bool $enabled,
         string $minGlpiId = '1',
-        ?string $mode = null
+        ?string $mode = null,
+        ?int $actor = null
     ): void {
         $config = ConfigurationValidator::validate(
             $recordType,
@@ -173,6 +174,10 @@ final class ConfigurationStore
                     }
                     if ($seriesValues !== [] && !$db->update(StorageSchema::SERIES, $seriesValues, ['id' => $seriesId])) {
                         throw new RuntimeException('Could not update active numbering series.');
+                    }
+                    if ($actor !== null) {
+                        require_once __DIR__ . '/AuditLog.php';
+                        AuditLog::configuration($db, $actor, $type, $oldConfig, $changed);
                     }
                 }
 
