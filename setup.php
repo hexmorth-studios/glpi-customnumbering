@@ -8,7 +8,7 @@
 
 declare(strict_types=1);
 
-define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0-dev');
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0-dev.3.4');
 
 function plugin_init_customnumbering(): void
 {
@@ -47,6 +47,11 @@ function plugin_init_customnumbering(): void
             Change::class => 'plugin_customnumbering_item_add',
             Problem::class => 'plugin_customnumbering_item_add',
         ];
+
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::ADD_CSS]['customnumbering'][] = 'css/admin.css';
+    $profileTab = \GlpiPlugin\Customnumbering\ProfileAccessTab::class;
+    Plugin::registerClass($profileTab, ['addtabon' => Profile::class]);
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::MENU_TOADD]['customnumbering']['tools'] = $profileTab;
 
     if (Session::haveRight(Config::$rightname, UPDATE)) {
         $PLUGIN_HOOKS['config_page']['customnumbering'] = 'front/config.php';

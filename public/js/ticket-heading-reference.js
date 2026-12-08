@@ -81,6 +81,9 @@
                 '(' + reference + ')' +
                 match[3];
 
+            if (!heading.hasAttribute('title')) {
+                heading.title = 'GLPI ID ' + ticketId;
+            }
             return true;
         }
 

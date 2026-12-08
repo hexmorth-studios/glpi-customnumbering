@@ -43,6 +43,16 @@ Observed results include the checksum-verified beta upgrade, restored baseline e
 
 Owner acceptance is **PASS — QUALIFIED** for the tested GLPI 12.0.2 and MariaDB 11.8.9 fixtures. Large-table migration impact, other database versions and final product rendering remain unverified.
 
+## M3 application fixture
+
+`tests/fixtures/m3/http-checks.py` uses the Python standard library and the existing M1 HTTP client. It checks the named disposable fixture, local image identity, internal network and mounts before requests. The guarded `state.php` prepares synthetic native users and records and supplies database snapshot comparisons. Provide passwords from a private fixture file. The tests cover native login and password replay, tab permissions, CSRF rejection, all modes, escaped rejected forms, locked and exhausted states, real reference searches and detail tabs, operation status, and audit filters and pagination. The HTTP client checks rendered HTML and response behaviour. The owner browser checklist covers interactive JavaScript, visual alignment, media-query reflow and accessibility. [M3 acceptance evidence](UI_ACCEPTANCE.md#m3--configuration-audit-and-main-ui)
+
+The final M3 fixture used GLPI 12.0.2 and MariaDB 11.8.9. Native profile edits granted and then revoked Audit Logs access. Simulated audit-table unavailability produced a safe audit error and rolled back a configuration write, with the fixture restored afterwards. Independent M2-to-M3 installation and activation left the protected plugin-table dump and native ticket snapshot byte-identical. CSS badge pairs measured 9.17:1 to 9.97:1. Browser rendering checks remain separate.
+
+For M3-R1, run the existing fixture HTTP harness with `--owner-retest` to reuse the seeded accounts and records while preserving numbering and label settings. This mode exercises rejected submissions, a label save with the existing values, and audit filter boundaries using a rolled-back database transaction. It skips reseeding, changes to series enablement, and deliberate series unavailability.
+
+M3-R1 passed 54 PHP syntax checks, JavaScript syntax checks, 10 standalone scripts, 3 GLPI runtime scripts and 55 HTTP and database fixture assertions. The timestamp regression checked alternate GLPI preferences and the inclusive dates across both daylight-saving transitions. The in-place deployment used the existing M3 volumes and verified the protected data and asset checksums. [M3-R1 acceptance evidence](UI_ACCEPTANCE.md#m3-r1-observed-evidence)
+
 ## v1.0 verification
 
 Retain all listed coverage. Add the following checks under the independently authorised [milestones](ROADMAP.md#technical-milestones). Record actual test outcomes and distinguish standalone, database-backed, and owner browser evidence.

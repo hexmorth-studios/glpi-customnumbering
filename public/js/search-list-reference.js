@@ -1,274 +1,115 @@
-/**
- * Custom Numbering — native GLPI search-list presentation.
- *
- * Replaces visible numeric ID text only when the corresponding
- * custom-reference search option is present.
- *
- * Preserves native IDs, links, sorting and backend data.
- *
+/*
+ * Present references in GLPI's native ID column when the plugin reference
+ * search option is present. Keep both search options and native ID sorting.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 (() => {
     'use strict';
 
     const pages = [
-        ['/front/ticket.php', 'Ticket #', '/front/ticket.form.php'],
-        ['/front/change.php', 'Change #', '/front/change.form.php'],
-        ['/front/problem.php', 'Problem #', '/front/problem.form.php']
+        ['/front/ticket.php', '/front/ticket.form.php'],
+        ['/front/change.php', '/front/change.form.php'],
+        ['/front/problem.php', '/front/problem.form.php']
     ];
-
-    const page = pages.find(
-        ([path]) => location.pathname.endsWith(path)
-    );
-
+    const page = pages.find(([path]) => location.pathname.endsWith(path));
     if (!page) {
         return;
     }
 
-    const [, label, detailPath] = page;
-
+    const detailPath = page[1];
     const idSelector = 'td[data-searchopt-content-id="2"]';
-    const refSelector = 'td[data-searchopt-content-id="950001"]';
-    const titleSelector =
-        'td[data-searchopt-content-id="1"] a[href]';
+    const referenceSelector = 'td[data-searchopt-content-id="950001"]';
+    const nativeIds = new WeakMap();
+    const nativeIdPattern = /^[1-9][0-9]*$/;
 
-    function findHeaderLabel(header, configuredLabel) {
-        const walker = document.createTreeWalker(
-            header,
-            NodeFilter.SHOW_TEXT
-        );
-
-        let node;
-
-        while ((node = walker.nextNode())) {
-            const text = node.nodeValue.trim();
-
-            if (
-                text === 'ID' ||
-                text === label ||
-                text === configuredLabel
-            ) {
-                return node;
-            }
-        }
-
-        return null;
+    function displayedId(cell) {
+        const span = cell?.querySelector('span.text-nowrap');
+        const text = span?.firstChild;
+        return text?.nodeType === Node.TEXT_NODE && text === span.lastChild ? text : null;
     }
 
-    function updateTable(table) {
-        const headerRow = table.querySelector('thead tr');
-        const rows = [...table.querySelectorAll('tbody tr')];
+    function linkedId(row) {
+        const link = row.querySelector('td[data-searchopt-content-id="1"] a[href]');
+        if (!link) {
+            return '';
+        }
 
-        if (!headerRow || rows.length === 0) {
+        const url = new URL(link.href, document.baseURI);
+        return url.origin === location.origin && url.pathname.endsWith(detailPath)
+            ? url.searchParams.get('id') ?? ''
+            : '';
+    }
+
+    function headerText(header) {
+        return [...header.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.data.trim());
+    }
+
+    function applyToTable(table) {
+        const referenceHeader = table.querySelector('thead th[data-searchopt-id="950001"]');
+        if (!referenceHeader) {
             return;
         }
 
-        const sample = rows.find(
-            row => row.querySelector(idSelector) &&
-                row.querySelector(refSelector)
-        );
+        const idHeader = table.querySelector('thead th[data-searchopt-id="2"]');
+        const idLabel = idHeader && headerText(idHeader);
+        // GLPI prepends its translated plugin group to the configured label.
+        const referenceLabel = headerText(referenceHeader)?.data.trim().split(' - ').slice(1).join(' - ');
+        const rows = [];
 
-        if (!sample) {
+        for (const cell of table.querySelectorAll(referenceSelector)) {
+            const row = cell.closest('tr');
+            const idText = displayedId(row.querySelector(idSelector));
+            const id = (idText && (nativeIds.get(idText) ?? idText.data.trim())) || linkedId(row);
+            const reference = cell.querySelector('.cn-native-id-fallback') ? '' : cell.textContent.trim();
+            rows.push({ cell, idText, id, reference });
+        }
+
+        if (idLabel && referenceLabel && rows.length && rows.every(
+            ({ idText, id }) => idText && nativeIdPattern.test(id)
+        )) {
+            for (const { cell, idText, id, reference } of rows) {
+                nativeIds.set(idText, id);
+                const display = reference || id;
+                if (idText.data !== display) {
+                    idText.data = display;
+                }
+                cell.hidden = true;
+            }
+            if (idLabel.data.trim() !== referenceLabel) {
+                idLabel.data = referenceLabel + ' ';
+                idHeader.title = 'Sort by native GLPI ID';
+            }
+            referenceHeader.hidden = true;
             return;
         }
 
-        const sampleCells = [...sample.children];
-        const headers = [...headerRow.children];
-
-        const idIndex = sampleCells.findIndex(
-            cell => cell.dataset.searchoptContentId === '2'
-        );
-
-        const refIndex = sampleCells.findIndex(
-            cell => cell.dataset.searchoptContentId === '950001'
-        );
-
-        if (
-            idIndex < 0 ||
-            refIndex < 0 ||
-            !headers[idIndex] ||
-            !headers[refIndex] ||
-            idIndex === refIndex
-        ) {
-            return;
-        }
-
-        const refHeader = headers[refIndex];
-
-        // The GLPI plugin-search header contains the configured
-        // column name, preceded by its translated group label.
-        const rawLabel = [...refHeader.childNodes]
-            .filter(node => node.nodeType === Node.TEXT_NODE)
-            .map(node => node.nodeValue)
-            .join(' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-
-        const separator = ' - ';
-        const position = rawLabel.indexOf(separator);
-
-        if (position < 1) {
-            return;
-        }
-
-        const configuredLabel = rawLabel
-            .slice(position + separator.length)
-            .trim();
-
-        // Match the plugin's existing plain-text label policy.
-        if (
-            !/^[\p{L}\p{N}][\p{L}\p{N} ._#\/()&+\-:]{0,39}$/u
-                .test(configuredLabel)
-        ) {
-            return;
-        }
-
-        const labelNode = findHeaderLabel(
-            headers[idIndex],
-            configuredLabel
-        );
-
-        if (!labelNode) {
-            return;
-        }
-
-        const validated = [];
-
-        for (const row of rows) {
-            const idCell = row.querySelector(idSelector);
-            const refCell = row.querySelector(refSelector);
-
-            // Ignore non-record rows, but fail closed if a
-            // partially rendered record row is encountered.
-            if (!idCell && !refCell) {
-                continue;
+        // Preserve an independently displayed reference column when the ID
+        // column is absent. Derive its numeric fallback from the native link.
+        for (const { cell, id, reference } of rows) {
+            if (!reference && nativeIdPattern.test(id) && !cell.querySelector('.cn-native-id-fallback')) {
+                const fallback = document.createElement('span');
+                fallback.className = 'cn-native-id-fallback';
+                fallback.textContent = id;
+                cell.replaceChildren(fallback);
             }
-
-            if (!idCell || !refCell) {
-                return;
-            }
-
-            const idSpan = idCell.querySelector('span.text-nowrap');
-            const titleLink = row.querySelector(titleSelector);
-
-            if (!idSpan || !titleLink) {
-                return;
-            }
-
-            let url;
-
-            try {
-                url = new URL(
-                    titleLink.getAttribute('href'),
-                    document.baseURI
-                );
-            } catch {
-                return;
-            }
-
-            const nativeId = url.searchParams.get('id');
-
-            if (
-                url.origin !== location.origin ||
-                !url.pathname.endsWith(detailPath) ||
-                !nativeId ||
-                !/^[1-9][0-9]*$/.test(nativeId)
-            ) {
-                return;
-            }
-
-            const reference = refCell.textContent.trim();
-            const current = idSpan.textContent.trim();
-
-            // Accept only an untouched numeric ID or a value
-            // previously set by this display transformation.
-            if (
-                current !== nativeId &&
-                (reference === '' || current !== reference)
-            ) {
-                return;
-            }
-
-            validated.push({
-                idSpan,
-                refCell,
-                nativeId,
-                reference
-            });
-        }
-
-        if (validated.length === 0) {
-            return;
-        }
-
-        // All record rows have passed validation.
-        for (const item of validated) {
-            const desired = item.reference || item.nativeId;
-
-            if (item.idSpan.textContent.trim() !== desired) {
-                item.idSpan.textContent = desired;
-            }
-
-            if (
-                item.refCell.style.getPropertyValue('display') !==
-                'none'
-            ) {
-                item.refCell.style.setProperty(
-                    'display', 'none', 'important'
-                );
-            }
-        }
-
-        if (labelNode.nodeValue.trim() !== configuredLabel) {
-            labelNode.nodeValue = configuredLabel;
-        }
-
-        if (
-            refHeader.style.getPropertyValue('display') !==
-            'none'
-        ) {
-            refHeader.style.setProperty(
-                'display', 'none', 'important'
-            );
         }
     }
 
     function apply() {
-        document.querySelectorAll('table.search-results')
-            .forEach(updateTable);
+        document.querySelectorAll('table.search-results').forEach(applyToTable);
     }
 
-    // GLPI may replace search rows after filtering, sorting
-    // or pagination. Reapply at most once per animation frame.
     let scheduled = false;
-
     const observer = new MutationObserver(() => {
-        if (scheduled) {
-            return;
+        if (!scheduled) {
+            scheduled = true;
+            window.requestAnimationFrame(() => {
+                scheduled = false;
+                apply();
+            });
         }
-
-        scheduled = true;
-
-        window.requestAnimationFrame(() => {
-            scheduled = false;
-            apply();
-        });
     });
-
-    if (document.documentElement) {
-        observer.observe(document.documentElement, {
-            childList: true,
-            subtree: true
-        });
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener(
-            'DOMContentLoaded',
-            apply,
-            { once: true }
-        );
-    }
-
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', apply, { once: true });
     apply();
 })();

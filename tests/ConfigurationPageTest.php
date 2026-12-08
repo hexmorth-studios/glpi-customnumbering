@@ -16,13 +16,26 @@ namespace Glpi\Security\ReAuth {
     }
 }
 
+namespace Glpi\Exception\Http {
+    final class AccessDeniedHttpException extends \LogicException {}
+}
+
 namespace {
     const UPDATE = 2;
+    const READ = 1;
+    const PLUGIN_CUSTOMNUMBERING_VERSION = 'test';
 
     final class Session
     {
         public static bool $allowed = true;
         public static string $message = '';
+
+        public static function checkCentralAccess(): void {}
+
+        public static function haveRight(string $right, int $level): bool
+        {
+            return self::$allowed && $right === 'config';
+        }
 
         public static function checkRight(string $right, int $level): void
         {
@@ -48,6 +61,16 @@ namespace {
 
     final class Html
     {
+        public static function convDate(string $date): string
+        {
+            return substr($date, 0, 10);
+        }
+
+        public static function formatNumber(int $number, bool $edit, int $decimals): string
+        {
+            return number_format($number, $decimals, '.', $_SESSION['glpinumber_format'] ?? ' ');
+        }
+
         public static function header(string ...$args): void
         {
         }
@@ -98,10 +121,21 @@ namespace {
 
         public function doQuery(string $query): object
         {
-            preg_match("/WHERE name = '([^']+)'/", $query, $parts);
-            return new class(Config::$labels[$parts[1]] ?? null) {
-                public function __construct(private ?string $value) {}
-                public function fetch_assoc(): array { return ['value' => $this->value]; }
+            if (preg_match("/WHERE c.record_type = '([^']+)'/", $query, $parts)) {
+                $config = $this->request(['FROM' => 'glpi_plugin_customnumbering_configs', 'WHERE' => ['record_type' => $parts[1]]])->current();
+                $row = $config === null ? null : $config + [
+                    'next_number' => $parts[1] === 'change' ? '10' : $config['start_number'],
+                    'active_series_id' => '1', 'config_revision' => '1', 'date_creation' => '2026-01-01',
+                    'legacy_backfill_available' => '0', 'reservation_size' => '0', 'assigned' => '0',
+                    'issued' => $parts[1] === 'change' ? '1' : '0', 'reserved' => '0', 'skipped' => '0',
+                ];
+            } else {
+                preg_match("/WHERE name = '([^']+)'/", $query, $parts);
+                $row = ['value' => Config::$labels[$parts[1]] ?? null];
+            }
+            return new class($row) {
+                public function __construct(private ?array $row) {}
+                public function fetch_assoc(): ?array { return $this->row; }
             };
         }
 
@@ -124,13 +158,18 @@ namespace {
                 'glpi_plugin_customnumbering_configs' => [
                     [
                         'record_type' => 'incident', 'prefix' => 'INC-',
+                        'digits' => 18, 'start_number' => 1, 'min_glpi_id' => 1,
+                        'is_enabled' => 1, 'numbering_mode' => 'advanced',
+                    ],
+                    [
+                        'record_type' => 'request', 'prefix' => 'REQ-',
                         'digits' => 6, 'start_number' => 1, 'min_glpi_id' => 1,
-                        'is_enabled' => 1,
+                        'is_enabled' => 0, 'numbering_mode' => 'new_only',
                     ],
                     [
                         'record_type' => 'change', 'prefix' => 'CHG-',
                         'digits' => 2, 'start_number' => 9, 'min_glpi_id' => 42,
-                        'is_enabled' => 0,
+                        'is_enabled' => 0, 'numbering_mode' => 'advanced',
                     ],
                 ],
                 'glpi_plugin_customnumbering_sequences' => [
@@ -140,6 +179,9 @@ namespace {
                     $query['WHERE']['record_type'] === 'change' ? [['id' => 1]] : [],
             };
 
+            if (($query['FROM'] ?? '') === 'glpi_plugin_customnumbering_configs' && isset($query['WHERE']['record_type'])) {
+                $rows = array_values(array_filter($rows, static fn ($row) => $row['record_type'] === $query['WHERE']['record_type']));
+            }
             return new ArrayIterator($rows);
         }
 
@@ -186,10 +228,11 @@ namespace {
 
         $DB = new DBmysql();
         $CFG_GLPI = ['root_doc' => '/glpi'];
-        $render = static function (array $post, string $method = 'POST') use ($page): string {
+        $render = static function (array $post, string $method = 'POST', array $query = []) use ($page): string {
             $_SERVER['REQUEST_METHOD'] = $method;
             $_SERVER['PHP_SELF'] = '/plugins/customnumbering/front/config.php';
             $_POST = $post;
+            $_GET = $query;
             ob_start();
 
             try {
@@ -202,7 +245,7 @@ namespace {
 
         $numbering = [
             'cn_action' => 'save', 'record_type' => 'incident', 'prefix' => 'DRAFT-',
-            'digits' => '4', 'start_number' => '25', 'min_glpi_id' => '100',
+            'digits' => '4', 'start_number' => '25', 'min_glpi_id' => '100', 'numbering_mode' => 'advanced',
         ];
         $invalidWidth = str_repeat('9', 24);
         $invalid = array_replace($numbering, ['prefix' => 'R"<&', 'digits' => $invalidWidth]);
@@ -218,10 +261,19 @@ namespace {
             'Rejected numbering save retains and escapes the submitted editable fields'
         );
         $check(
-            str_contains($input($html, 'cn-request-prefix'), 'value="REQ-"') &&
-            str_contains($input($html, 'cn-ticket-column-label'), 'value="Ticket #"'),
+            str_contains($input($render([], 'GET', ['type' => 'request']), 'cn-request-prefix'), 'value="REQ-"') &&
+            !str_contains($html, 'id="cn-ticket-column-label"') &&
+            str_contains($input($render([], 'GET', ['panel' => 'reference-columns']), 'cn-ticket-column-label'), 'value="Ticket #"'),
             'Other forms continue to show their own values'
         );
+        foreach ([',' => '999,999,999,999,999,999', ' ' => '999 999 999 999 999 999', '' => '999999999999999999'] as $separator => $capacity) {
+            $_SESSION['glpinumber_format'] = $separator;
+            $check(str_contains($render([], 'GET'), "cn-stat-numeric\">$capacity</span>"), 'Capacity honours GLPI grouping at full integer precision');
+        }
+
+        $minimum = $input($render([], 'GET', ['type' => 'request']), 'cn-request-minimum');
+        $check(str_contains($minimum, 'value="1" readonly') && str_contains($minimum, 'name="min_glpi_id"'),
+            'The editable non-Advanced series displays its inactive saved minimum');
 
         $html = $render(array_replace($numbering, ['record_type' => 'request', 'enabled' => '1']));
         $check(
@@ -239,7 +291,7 @@ namespace {
             str_contains($input($html, 'cn-change-start'), 'value="9" readonly') &&
             str_contains($input($html, 'cn-change-minimum'), 'value="42" readonly') &&
             str_contains($input($html, 'cn-change-enabled'), ' checked') &&
-            str_contains($html, 'data-cn-locked="1" data-cn-next="10"'),
+            str_contains($html, 'data-saved-next="10"') && str_contains($html, 'Locked'),
             'Locked fields and the next counter use stored values while the switch is retained'
         );
 
@@ -257,7 +309,7 @@ namespace {
         $check(
             str_contains($html, 'Missing or invalid configuration field.') &&
             str_contains($input($html, 'cn-incident-prefix'), 'value="INC-"') &&
-            str_contains($input($html, 'cn-request-prefix'), 'value="REQ-"'),
+            str_contains($input($render([], 'GET', ['type' => 'request']), 'cn-request-prefix'), 'value="REQ-"'),
             'A malformed record type cannot populate a numbering form'
         );
 
@@ -284,7 +336,7 @@ namespace {
             $render($corrected);
             throw new RuntimeException('Unauthorized save was accepted.');
         } catch (LogicException $error) {
-            $check($error->getMessage() === 'Access denied.' && Config::$labels === [],
+            $check($error instanceof \Glpi\Exception\Http\AccessDeniedHttpException && Config::$labels === [],
                 'Unauthorized submissions are rejected before saving');
         }
         Session::$allowed = true;
@@ -294,16 +346,16 @@ namespace {
             throw new RuntimeException('Successful save did not redirect.');
         } catch (PageRedirect $redirect) {
             $check(
-                $redirect->getMessage() === '/glpi/plugins/customnumbering/front/config.php' &&
+                $redirect->getMessage() === '/glpi/plugins/customnumbering/front/config.php?panel=reference-columns&type=incident' &&
                 Session::$message === 'Reference column names saved successfully.' &&
                 Config::$labels['change_column_label'] === 'Change Reference',
                 'Corrected submission still saves and redirects'
             );
         }
-        $html = $render($invalid, 'GET');
+        $html = $render($invalid, 'GET', ['panel' => 'reference-columns']);
         $check(
             !str_contains($html, 'role="alert"') &&
-            str_contains($input($html, 'cn-incident-prefix'), 'value="INC-"') &&
+            !str_contains($html, 'id="cn-incident-prefix"') &&
             str_contains($input($html, 'cn-change-column-label'), 'value="Change Reference"'),
             'A fresh GET renders current settings'
         );

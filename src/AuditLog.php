@@ -1,0 +1,68 @@
+<?php
+
+/** SPDX-License-Identifier: GPL-3.0-or-later */
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Customnumbering;
+
+use DBmysql;
+use RuntimeException;
+use Throwable;
+
+final class AuditLog
+{
+    public const ACTIONS = [
+        'update_configuration' => 'Configuration changed',
+        'change_mode' => 'Numbering mode changed',
+        'enable' => 'Numbering enabled',
+        'disable' => 'Numbering disabled',
+        'update_column_labels' => 'Column labels changed',
+        'configuration_rejected' => 'Configuration rejected',
+        'column_labels_rejected' => 'Column labels rejected',
+        'access_denied' => 'Access denied',
+    ];
+    private const CONFIG_FIELDS = ['prefix', 'digits', 'start_number', 'min_glpi_id', 'is_enabled', 'numbering_mode'];
+
+    public static function configuration(DBmysql $db, int $actor, string $type, array $before, array $changed): void
+    {
+        foreach ([
+            'change_mode' => ['numbering_mode'],
+            ($changed['is_enabled'] ?? 0) ? 'enable' : 'disable' => ['is_enabled'],
+            'update_configuration' => array_diff(self::CONFIG_FIELDS, ['numbering_mode', 'is_enabled']),
+        ] as $action => $fields) {
+            $after = array_intersect_key($changed, array_flip($fields));
+            if ($after === []) {
+                continue;
+            }
+            $dbRow = [
+                'actor_id' => $actor, 'action' => $action, 'record_type' => $type,
+                'value_before' => json_encode(array_intersect_key($before, $after), JSON_THROW_ON_ERROR),
+                'value_after' => json_encode($after, JSON_THROW_ON_ERROR),
+                'outcome' => 'success', 'affected_count' => 1,
+            ];
+            if (!$db->insert(StorageSchema::AUDIT, $dbRow)) {
+                throw new RuntimeException('Unable to write configuration audit event.');
+            }
+        }
+    }
+
+    public static function rejection(DBmysql $db, int $actor, ?string $type, string $action, string $code): void
+    {
+        if ($actor < 1) {
+            return;
+        }
+        try {
+            StorageSchema::requireReady($db);
+            if (!$db->insert(StorageSchema::AUDIT, [
+                'actor_id' => $actor, 'action' => $action, 'record_type' => $type,
+                'outcome' => $action === 'access_denied' ? 'denied' : 'rejected', 'failure_code' => $code,
+                'affected_count' => 0,
+            ])) {
+                throw new RuntimeException('Unable to write rejection audit event.');
+            }
+        } catch (Throwable) {
+            \Toolbox::logInFile('php-errors', 'Custom Numbering could not record an administrative rejection.' . PHP_EOL);
+        }
+    }
+}

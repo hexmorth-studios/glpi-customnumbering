@@ -1,0 +1,597 @@
+<?php
+
+/** SPDX-License-Identifier: GPL-3.0-or-later */
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Customnumbering;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use DBmysql;
+use Html;
+use Throwable;
+
+final class AdminPage
+{
+    public const TABS = [
+        'configuration' => ['Configuration', 'ti-adjustments'],
+        'operations' => ['Operations', 'ti-stack'],
+        'audit' => ['Audit Logs', 'ti-list-details'],
+    ];
+    public const TYPES = [
+        'incident' => ['Incident', 'ti-ticket'],
+        'request' => ['Request', 'ti-shopping-cart'],
+        'change' => ['Change', 'ti-arrows-exchange'],
+        'problem' => ['Problem', 'ti-alert-triangle'],
+    ];
+    private const MODES = [
+        'include_existing' => ['Include existing records', 'Number eligible new records while enabled. Assigning references to existing records requires a separately previewed and approved historical operation planned for M5.'],
+        'new_only' => ['New records only', 'Number eligible records created while numbering is enabled. Existing records stay outside automatic numbering.'],
+        'advanced' => ['Advanced minimum native GLPI ID', 'Number new records while enabled when their native GLPI ID meets or exceeds the minimum. This threshold is independent of the custom sequence.'],
+    ];
+    private const LABELS = [
+        'ticket_column_label' => 'Ticket',
+        'change_column_label' => 'Change',
+        'problem_column_label' => 'Problem',
+    ];
+
+    public static function render(DBmysql $db, array $tabs, string $tab, string $type, bool $showColumnLabels, ?string $error, array $draft, array $query): void
+    {
+        global $CFG_GLPI;
+        $assets = rtrim($CFG_GLPI['root_doc'] ?? '', '/') . '/plugins/customnumbering/';
+        ?>
+        <div class="container-fluid cn-admin" id="cn-admin">
+            <div class="cn-page-title d-flex align-items-center gap-2 mb-3">
+                <span class="cn-title-icon" aria-hidden="true"><i class="ti ti-hash"></i></span>
+                <div>
+                    <h1 class="h2 mb-0">Custom Numbering</h1>
+                    <p class="text-secondary mb-0">Manage custom references for incidents, requests, changes and problems.</p>
+                </div>
+            </div>
+            <nav class="nav nav-tabs cn-tabs mb-3" aria-label="Custom Numbering">
+                <?php foreach ($tabs as $key => [$label, $icon]) : ?>
+                    <a class="nav-link<?= $tab === $key ? ' active' : '' ?>"
+                        <?= $tab === $key ? 'aria-current="page"' : '' ?>
+                        href="<?= self::e(AdminAccess::url(['tab' => $key, 'type' => $type])) ?>">
+                        <i class="ti <?= self::e($icon) ?>" aria-hidden="true"></i><?= self::e($label) ?>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
+            <?php if ($error !== null) : ?>
+                <div class="alert alert-danger" role="alert"><?= self::e($error) ?></div>
+            <?php endif; ?>
+            <?php try {
+                if (!StorageSchema::isReady($db)) {
+                    echo '<div class="alert alert-warning" role="status">Numbering data is unavailable. Check the plugin installation before making changes.</div>';
+                } elseif ($tab === 'audit') {
+                    self::audit($db, $query);
+                } else {
+                    $configs = [];
+                    if ($tab === 'configuration') {
+                        foreach ($db->request(['FROM' => StorageSchema::CONFIGS]) as $config) {
+                            $configs[$config['record_type']] = $config;
+                        }
+                    }
+                    $stats = $showColumnLabels ? [] : SeriesStatistics::current($db, $type);
+                    // Read all data for a view before rendering it to avoid a partial layout on failure.
+                    $operations = $tab === 'operations' ? OperationJournal::operationsFor($db, $type) : [];
+                    $series = $tab === 'operations' ? iterator_to_array($db->request([
+                        'FROM' => StorageSchema::SERIES, 'WHERE' => ['record_type' => $type],
+                        'ORDER' => ['retired_at', 'id DESC'], 'LIMIT' => 50,
+                    ]), false) : [];
+                    ?>
+                    <div class="cn-workspace">
+                        <?php self::selector($type, $tab, $configs, $showColumnLabels); ?>
+                        <div class="cn-content">
+                            <?php if ($showColumnLabels) {
+                                self::columnLabels($draft, $type);
+                            } elseif ($tab === 'configuration') {
+                                self::configuration($type, $configs[$type] ?? null, $stats, $draft, isset($tabs['operations']));
+                            } else {
+                                self::operations($type, $stats, $series, $operations);
+                            } ?>
+                        </div>
+                    </div>
+                <?php }
+            } catch (Throwable) {
+                echo '<div class="alert alert-warning" role="alert">Custom Numbering data could not be loaded. Try again.</div>';
+            } ?>
+        </div>
+        <script src="<?= self::e($assets . 'js/config-preview.js?v=' . PLUGIN_CUSTOMNUMBERING_VERSION) ?>" defer></script>
+        <?php
+    }
+
+    private static function selector(string $selected, string $tab, array $configs, bool $showColumnLabels): void
+    {
+        ?>
+        <nav class="card cn-selector" aria-label="<?= $tab === 'configuration' ? 'Configuration panels' : 'Record type' ?>">
+            <div class="list-group list-group-flush">
+                <?php foreach (self::TYPES as $key => [$label, $icon]) : ?>
+                    <?php $active = !$showColumnLabels && $selected === $key; ?>
+                    <a class="list-group-item list-group-item-action cn-select-item<?= $active ? ' cn-selected' : '' ?>"
+                        <?= $active ? 'aria-current="page"' : '' ?>
+                        href="<?= self::e(AdminAccess::url(['tab' => $tab, 'type' => $key])) ?>">
+                        <span><i class="ti <?= self::e($icon) ?>" aria-hidden="true"></i><?= self::e($label) ?></span>
+                        <?php if ($tab === 'configuration') {
+                            self::enabledBadge($configs[$key] ?? null);
+                        } ?>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+            <?php if ($tab === 'configuration') : ?>
+                <div class="cn-display-settings" role="group" aria-labelledby="cn-display-settings-heading">
+                    <p id="cn-display-settings-heading" class="cn-selector-heading text-secondary mb-0">Display settings</p>
+                    <a class="list-group-item list-group-item-action cn-select-item<?= $showColumnLabels ? ' cn-selected' : '' ?>"
+                        <?= $showColumnLabels ? 'aria-current="page"' : '' ?>
+                        href="<?= self::e(AdminAccess::url(['panel' => 'reference-columns', 'type' => $selected])) ?>">
+                        <span><i class="ti ti-columns" aria-hidden="true"></i>Reference columns</span>
+                    </a>
+                </div>
+            <?php endif; ?>
+        </nav>
+        <?php
+    }
+
+    private static function configuration(string $type, ?array $config, array $stats, array $draft, bool $canReadOperations): void
+    {
+        [$label, $icon] = self::TYPES[$type];
+        $available = $stats['status'] === 'available';
+        $locked = $stats['locked'] ?? false;
+        $exhausted = $stats['exhausted'] ?? false;
+        $enabled = (bool) ($config['is_enabled'] ?? false);
+        $values = $config ?? [];
+        if (($draft['cn_action'] ?? null) === 'save') {
+            if (!isset($draft['enabled']) || $draft['enabled'] === '1') {
+                $enabled = isset($draft['enabled']);
+            }
+            if ($available && !$locked) {
+                foreach (['prefix', 'digits', 'start_number', 'min_glpi_id', 'numbering_mode'] as $key) {
+                    if (is_string($draft[$key] ?? null)) {
+                        $values[$key] = $draft[$key];
+                    }
+                }
+            }
+        }
+        ?>
+        <section class="card" aria-labelledby="cn-config-heading">
+            <form class="cn-settings" method="post" action="<?= self::e(AdminAccess::url(['type' => $type])) ?>"
+                data-locked="<?= $locked ? '1' : '0' ?>" data-available="<?= $available ? '1' : '0' ?>"
+                data-saved-start="<?= self::e($config['start_number'] ?? '') ?>"
+                data-saved-next="<?= self::e($stats['next_number'] ?? '') ?>" data-max-id="<?= PHP_INT_MAX ?>">
+                <input type="hidden" name="cn_action" value="save">
+                <input type="hidden" name="record_type" value="<?= self::e($type) ?>">
+                <div class="card-header cn-panel-heading">
+                    <h2 id="cn-config-heading" class="h3 mb-0"><i class="ti <?= self::e($icon) ?>" aria-hidden="true"></i>
+                        <?= self::e($label) ?> — Numbering Configuration</h2>
+                    <div class="cn-status-group">
+                        <?php if ($config !== null) {
+                            self::badge('Configured', 'neutral');
+                        }
+                        self::enabledBadge($config); ?>
+                        <?php if ($available) {
+                            self::badge($locked ? 'Locked' : 'Editable', 'neutral');
+                        } ?>
+                        <?php if ($exhausted) {
+                            self::badge('Exhausted', 'warning');
+                        } ?>
+                    </div>
+                    <?php if ($available) : ?>
+                        <label class="form-check form-switch cn-enable mb-0">
+                            <input class="form-check-input" id="cn-<?= self::e($type) ?>-enabled" type="checkbox"
+                                role="switch" name="enabled" value="1" <?= $enabled ? ' checked' : '' ?>>
+                            <span class="form-check-label">Enable numbering</span>
+                        </label>
+                    <?php endif; ?>
+                </div>
+                <div class="card-body">
+                    <?php if (!$available) : ?>
+                        <div class="alert alert-warning" role="status">Series data is unavailable. Configuration is read-only until the series can be verified.</div>
+                    <?php elseif ($locked) : ?>
+                        <div class="alert alert-info" role="status">
+                            Series settings are locked. You can still change enablement. Starting a new series is planned for M4.
+                            <?php if ($canReadOperations) : ?>
+                                <a class="alert-link" href="<?= self::e(AdminAccess::url(['tab' => 'operations', 'type' => $type])) ?>">View series in Operations</a>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                    <div class="cn-config-grid cn-settings-grid">
+                        <div class="cn-config-main">
+                            <div class="cn-preview-grid">
+                                <div class="cn-summary-tile">
+                                    <h3 class="form-label cn-summary-heading">Current series</h3>
+                                    <?php if ($available) : ?>
+                                        <div class="cn-series-identity">
+                                            <strong><?= self::e($stats['prefix'] === '' ? 'Numeric only' : $stats['prefix']) ?></strong>
+                                            <span class="text-secondary">Started <?= self::e(Html::convDate($stats['created_at'])) ?></span>
+                                        </div>
+                                    <?php else : ?>
+                                        <strong>Unavailable</strong>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="cn-summary-tile">
+                                    <h3 class="form-label cn-summary-heading">Next reference (preview)</h3>
+                                    <strong id="cn-saved-preview" class="cn-reference<?= isset($stats['next_reference']) ? ' cn-reference-saved' : '' ?>"><?= self::e(self::savedNext($stats, 'next_reference')) ?></strong>
+                                    <?php if ($available && !$stats['enabled']) : ?>
+                                        <span class="text-secondary">Numbering is disabled.</span>
+                                    <?php elseif ($available && !$locked) : ?>
+                                        <span class="text-secondary">Saved settings</span>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if ($available && !$locked) : ?>
+                                    <?php [$preview, $invalid] = self::draftPreview($type, $values, $config, $stats); ?>
+                                    <div class="cn-summary-tile" aria-live="polite" aria-atomic="true">
+                                        <span class="form-label">Draft reference preview</span>
+                                        <strong id="cn-draft-preview" class="cn-reference cn-reference-draft<?= $invalid !== '' ? ' cn-reference-invalid' : '' ?>"><?= self::e($preview) ?></strong>
+                                        <span class="text-secondary" id="cn-draft-state"><?= $enabled ? 'Preview only' : 'Preview only · numbering disabled' ?></span>
+                                        <span class="text-danger" id="cn-preview-warning" <?= $invalid === '' ? 'hidden' : '' ?>><?= self::e($invalid) ?></span>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <?php self::configurationFields($type, $values, !$available || $locked); ?>
+                        </div>
+                        <?php self::configurationHelp($values, !$available || $locked); ?>
+                        <?php self::stats($stats); ?>
+                    </div>
+                </div>
+                <?php if ($available) : ?>
+                    <div class="card-footer"><button class="btn btn-primary" type="submit">Save settings</button></div>
+                <?php endif; ?>
+            </form>
+        </section>
+        <?php
+    }
+
+    private static function configurationFields(string $type, array $values, bool $locked): void
+    {
+        $mode = $values['numbering_mode'] ?? '';
+        ?>
+        <div class="cn-fields">
+            <div class="cn-field cn-mode-field">
+                <label class="form-label" for="cn-mode">Numbering mode<?php self::readOnlyLabel($locked); ?></label>
+                <?php if ($locked) : ?>
+                    <div class="cn-locked-control">
+                        <input id="cn-mode" class="form-control form-control-sm" aria-describedby="cn-mode-help"
+                            value="<?= self::e(self::MODES[$mode][0] ?? 'Unavailable') ?>" readonly>
+                        <i class="ti ti-lock cn-lock" aria-hidden="true"></i>
+                    </div>
+                <?php else : ?>
+                    <select id="cn-mode" class="form-select form-select-sm" name="numbering_mode" aria-describedby="cn-mode-help">
+                        <?php if (!isset(self::MODES[$mode])) : ?><option value="">Choose a mode</option><?php endif; ?>
+                        <?php foreach (self::MODES as $key => [$name, $help]) : ?>
+                            <option value="<?= self::e($key) ?>" data-help="<?= self::e($help) ?>" <?= $mode === $key ? 'selected' : '' ?>><?= self::e($name) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                <?php endif; ?>
+            </div>
+            <div class="cn-field-column">
+                <?php self::field('Custom prefix', 'cn-' . $type . '-prefix', 'prefix', $values['prefix'] ?? '', 32, $locked, 'Letters, numbers, periods, underscores, slashes and hyphens.'); ?>
+                <?php self::field('Number width', 'cn-' . $type . '-digits', 'digits', $values['digits'] ?? '', 2,
+                    $locked, descriptionId: $locked ? null : 'cn-width-help'); ?>
+            </div>
+            <div class="cn-field-column">
+                <?php self::field('Initial sequence number', 'cn-' . $type . '-start', 'start_number', $values['start_number'] ?? '', 18, $locked, 'First custom reference number.'); ?>
+                <?php self::field('Minimum native GLPI ID', 'cn-' . $type . '-minimum', 'min_glpi_id', $values['min_glpi_id'] ?? '', 19,
+                    $locked, inactive: $mode !== StorageSchema::ADVANCED, descriptionId: $locked ? null : 'cn-minimum-help'); ?>
+            </div>
+        </div>
+        <?php
+    }
+
+    private static function configurationHelp(array $values, bool $locked): void
+    {
+        $mode = $values['numbering_mode'] ?? '';
+        ?>
+        <div class="cn-config-help">
+            <?php if (!$locked) : ?>
+                <div class="cn-field-guidance form-text">
+                    <div id="cn-width-help">Number width allows 1 to 18 digits.</div>
+                    <div id="cn-minimum-help">The minimum native GLPI ID is an inclusive threshold for new records in Advanced mode.</div>
+                </div>
+            <?php endif; ?>
+            <div class="cn-mode-info">
+                <i class="ti ti-info-circle" aria-hidden="true"></i>
+                <div id="cn-mode-help" aria-live="polite"><?= self::e(self::MODES[$mode][1] ?? ($locked ? 'Numbering mode is unavailable.' : 'Choose a mode to see its eligibility rules.')) ?></div>
+            </div>
+        </div>
+        <?php
+    }
+
+    private static function field(string $label, string $id, string $name, mixed $value, int $length, bool $locked, string $help = '', bool $inactive = false, ?string $descriptionId = null): void
+    {
+        // The locked panel already explains the series policy and shows the saved values.
+        $help = $locked ? '' : $help;
+        $descriptionId ??= $help === '' ? null : $id . '-help';
+        ?>
+        <div class="cn-field">
+            <label class="form-label" for="<?= self::e($id) ?>"><?= self::e($label) ?><?php self::readOnlyLabel($locked); ?></label>
+            <div<?= $locked ? ' class="cn-locked-control"' : '' ?>>
+                <input class="form-control form-control-sm" type="text" id="<?= self::e($id) ?>" maxlength="<?= $length ?>"
+                    <?= in_array($name, ['digits', 'start_number', 'min_glpi_id'], true) ? 'inputmode="numeric"' : '' ?>
+                    <?= $descriptionId === null ? '' : 'aria-describedby="' . self::e($descriptionId) . '"' ?>
+                    <?= $locked ? '' : 'name="' . self::e($name) . '"' ?>
+                    value="<?= self::e($value) ?>"<?= $locked || $inactive ? ' readonly' : '' ?>>
+                <?php if ($locked) : ?><i class="ti ti-lock cn-lock" aria-hidden="true"></i><?php endif; ?>
+            </div>
+            <?php if ($help !== '') : ?><div class="form-text" id="<?= self::e($id . '-help') ?>"><?= self::e($help) ?></div><?php endif; ?>
+        </div>
+        <?php
+    }
+
+    private static function readOnlyLabel(bool $locked): void
+    {
+        if ($locked) {
+            echo '<span class="visually-hidden"> (read only)</span>';
+        }
+    }
+
+    private static function draftPreview(string $type, array $values, array $config, array $stats): array
+    {
+        try {
+            if (!isset(self::MODES[$values['numbering_mode']])) {
+                throw new \InvalidArgumentException('Select a numbering mode.');
+            }
+            $normalized = ConfigurationValidator::validate(
+                $type, (string) $values['prefix'], (string) $values['digits'], (string) $values['start_number'], false,
+                $values['numbering_mode'] === StorageSchema::ADVANCED ? (string) $values['min_glpi_id'] : '1'
+            );
+            $next = CounterPolicy::resolveNext($config, ['next_number' => $stats['next_number']], false,
+                $normalized['start_number'], $normalized['digits']);
+            return [ReferenceFormatter::format($normalized['prefix'], $next, $normalized['digits']), ''];
+        } catch (\InvalidArgumentException | \RuntimeException $exception) {
+            return ['Invalid draft', $exception->getMessage()];
+        }
+    }
+
+    private static function stats(array $stats, bool $showAdditional = false): void
+    {
+        $fields = [
+            'issued' => 'References issued', 'next_number' => 'Next sequence number',
+            'total' => 'Total capacity', 'remaining' => 'Remaining',
+        ];
+        if ($showAdditional) {
+            $fields += [
+                'reserved' => 'Reserved', 'skipped' => 'Recorded skips',
+                'unclassified_consumed' => 'Unclassified consumption',
+            ];
+        }
+        ?>
+        <aside class="cn-series-stats" aria-labelledby="cn-series-status">
+            <h3 class="form-label cn-summary-heading" id="cn-series-status"><i class="ti ti-chart-bar" aria-hidden="true"></i>
+                <?= $showAdditional ? 'Active series status' : 'Series status' ?></h3>
+            <dl>
+                <?php foreach ($fields as $key => $label) :
+                    $value = $key === 'next_number' ? self::savedNext($stats, $key) : ($stats[$key] ?? 'Unavailable');
+                    $chip = match (true) {
+                        !ctype_digit($value) => '',
+                        $key === 'remaining' => $value === '0' ? ' cn-stat-depleted' : ' cn-stat-remaining',
+                        default => ' cn-stat-numeric',
+                    };
+                    ?>
+                    <div><dt><?= self::e($label) ?></dt>
+                        <dd><span class="cn-stat-value<?= $chip ?>"><?= self::e(self::formatCount($value)) ?></span></dd></div>
+                <?php endforeach; ?>
+            </dl>
+        </aside>
+        <?php
+    }
+
+    private static function formatCount(string $value): string
+    {
+        if (!ctype_digit($value)) {
+            return $value;
+        }
+        // Read GLPI's grouping preference using a small value. Its formatter casts to float.
+        $separator = substr(Html::formatNumber(1000, false, 0), 1, -3);
+        return preg_replace('/\B(?=(?:[0-9]{3})+\z)/', $separator, $value);
+    }
+
+    private static function columnLabels(array $draft, string $type): void
+    {
+        ?>
+        <section class="card" aria-labelledby="cn-labels">
+            <form method="post" action="<?= self::e(AdminAccess::url(['panel' => 'reference-columns', 'type' => $type])) ?>">
+                <input type="hidden" name="cn_action" value="save_label">
+                <div class="card-header"><h2 class="h3 mb-0" id="cn-labels">Custom Reference Column Display</h2></div>
+                <div class="card-body">
+                    <p class="text-secondary">Set the labels used in GLPI lists when the plugin reference column is included. The Ticket label applies to incidents and requests.</p>
+                    <div class="row g-3">
+                        <?php foreach (self::LABELS as $name => $label) : ?>
+                            <div class="col-12 col-lg-4">
+                                <?php self::field($label . ' column name', 'cn-' . strtolower($label) . '-column-label', $name,
+                                    ($draft['cn_action'] ?? null) === 'save_label' && is_string($draft[$name] ?? null)
+                                        ? $draft[$name] : TicketColumnLabel::currentFor($label), 40, false); ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <div class="card-footer"><button class="btn btn-primary" type="submit">Save column names</button></div>
+            </form>
+        </section>
+        <?php
+    }
+
+    private static function operations(string $type, array $stats, array $series, array $operations): void
+    {
+        ?>
+        <section class="card" aria-labelledby="cn-operations">
+            <div class="card-header cn-panel-heading"><h2 class="h3 mb-0" id="cn-operations"><?= self::e(self::TYPES[$type][0]) ?> — Operations</h2></div>
+            <div class="card-body">
+                <p>Review active and retired series, current numbering capacity, and recorded historical job progress for the selected record type.</p>
+                <div class="alert alert-info">
+                    <strong>Read-only in M3.</strong> Starting a new series is planned for M4. Historical numbering preview and execution are planned for M5.
+                </div>
+                <div class="cn-config-grid">
+                    <div>
+                        <h3 class="h4">Series history</h3>
+                        <?php if ($series === []) : ?><p>No series are recorded for this type.</p><?php else : ?>
+                            <div class="table-responsive" tabindex="0" role="region" aria-label="Series history">
+                                <table class="table table-vcenter">
+                                    <thead><tr><th scope="col">Series</th><th scope="col">Prefix</th><th scope="col">Mode</th><th scope="col">Status</th></tr></thead>
+                                    <tbody><?php foreach ($series as $row) : ?>
+                                        <tr><td>#<?= self::e($row['id']) ?></td><td><?= self::e($row['prefix'] === '' ? 'Numeric only' : $row['prefix']) ?></td>
+                                            <td><?= self::e(self::MODES[$row['mode']][0] ?? 'Unavailable') ?></td>
+                                            <td><?= $row['retired_at'] === null ? 'Active' : 'Retired' ?></td></tr>
+                                    <?php endforeach; ?></tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+                        <h3 class="h4 mt-4">Historical operations</h3>
+                        <?php if ($operations === []) : ?><p>No historical operations are recorded for this type.</p><?php else : ?>
+                            <div class="table-responsive" tabindex="0" role="region" aria-label="Historical operations">
+                                <table class="table table-vcenter">
+                                    <thead><tr><th scope="col">Operation</th><th scope="col">Series</th><th scope="col">Status</th>
+                                        <th scope="col">Candidates</th><th scope="col">Assigned</th><th scope="col">Skipped</th><th scope="col">Committed through</th></tr></thead>
+                                    <tbody><?php foreach ($operations as $row) : ?>
+                                        <tr><?php foreach (['id', 'series_id', 'status', 'candidate_count', 'assigned', 'skipped', 'committed_ordinal'] as $field) : ?>
+                                            <td><?= self::e($field === 'status' ? ucfirst($row[$field]) : $row[$field]) ?></td>
+                                        <?php endforeach; ?></tr>
+                                    <?php endforeach; ?></tbody>
+                                </table>
+                            </div>
+                            <?php if (count($operations) === 50) : ?><p>Showing the latest 50 operations.</p><?php endif; ?>
+                        <?php endif; ?>
+                    </div>
+                    <?php self::stats($stats, showAdditional: true); ?>
+                </div>
+            </div>
+        </section>
+        <?php
+    }
+
+    private static function audit(DBmysql $db, array $query): void
+    {
+        // GLPI applies an eligible user's timezone to the PHP and database sessions.
+        $zone = new DateTimeZone(date_default_timezone_get());
+        $fields = [
+            'from' => 'From date', 'through' => 'Through date', 'actor_id' => 'Administrator ID',
+            'record_type' => 'Record type', 'action' => 'Action', 'outcome' => 'Outcome', 'operation_id' => 'Operation ID',
+        ];
+        $filters = array_intersect_key($query, $fields);
+        $before = $query['before'] ?? null;
+        $events = [];
+        $error = null;
+        try {
+            if ($before !== null && !is_string($before)) {
+                throw new \InvalidArgumentException('Invalid audit page cursor.');
+            }
+            $events = OperationJournal::auditPage($db, $before, $filters, 51, $zone);
+        } catch (\InvalidArgumentException $exception) {
+            $error = $exception->getMessage();
+        } catch (Throwable) {
+            $error = 'Audit history could not be loaded. Try again.';
+        }
+        $hasNext = count($events) > 50;
+        $events = array_slice($events, 0, 50);
+        $filterApplied = array_filter($filters, static fn ($value) => $value !== '') !== [];
+        ?>
+        <section class="card" aria-labelledby="cn-audit-heading">
+            <div class="card-header"><h2 class="h3 mb-0" id="cn-audit-heading">Audit Logs</h2></div>
+            <div class="card-body">
+                <p class="text-secondary" id="cn-audit-timezone">Timestamps and date filters use <?= self::e($zone->getName()) ?>. Both filter dates are inclusive.</p>
+                <form class="cn-audit-filters" method="get" action="<?= self::e(AdminAccess::url()) ?>">
+                    <input type="hidden" name="tab" value="audit">
+                    <?php foreach ($fields as $name => $label) :
+                        $options = match ($name) {
+                            'record_type' => array_map(static fn ($type) => $type[0], self::TYPES),
+                            'action' => AuditLog::ACTIONS,
+                            'outcome' => ['success' => 'Success', 'rejected' => 'Rejected', 'denied' => 'Denied', 'failed' => 'Failed'],
+                            default => null,
+                        };
+                        $value = is_string($filters[$name] ?? null) ? $filters[$name] : '';
+                        ?>
+                        <div>
+                            <label class="form-label" for="cn-audit-<?= self::e($name) ?>"><?= self::e($label) ?></label>
+                            <?php if ($options !== null) : ?>
+                                <select class="form-select" id="cn-audit-<?= self::e($name) ?>" name="<?= self::e($name) ?>">
+                                    <option value="">All</option>
+                                    <?php foreach ($options as $key => $option) : ?>
+                                        <option value="<?= self::e($key) ?>" <?= $value === $key ? 'selected' : '' ?>><?= self::e($option) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php else : ?>
+                                <input id="cn-audit-<?= self::e($name) ?>" class="form-control" name="<?= self::e($name) ?>"
+                                    <?= in_array($name, ['from', 'through'], true) ? 'type="date" aria-describedby="cn-audit-timezone"' : 'type="text"' ?>
+                                    value="<?= self::e($value) ?>">
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                    <div class="cn-audit-actions">
+                        <button type="submit" class="btn btn-primary">Filter</button>
+                        <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::url(['tab' => 'audit'])) ?>">Clear</a>
+                    </div>
+                    <p class="text-secondary mb-0" id="cn-audit-loading" role="status" hidden>Loading audit history…</p>
+                </form>
+                <?php if ($error !== null) : ?>
+                    <div class="alert alert-warning mt-3" role="alert"><?= self::e($error) ?></div>
+                <?php elseif ($events === []) : ?>
+                    <p class="mt-3" role="status"><?= $filterApplied ? 'No audit entries match these filters.' :
+                        ($before === null ? 'No audit entries have been recorded.' : 'There are no older audit entries.') ?></p>
+                <?php else : ?>
+                    <div class="table-responsive mt-3 cn-audit-table" tabindex="0" role="region" aria-label="Audit results">
+                        <table class="table table-vcenter">
+                            <thead><tr><th scope="col">Date and time</th><th scope="col">Administrator</th>
+                                <th scope="col">Record type</th><th scope="col">Action</th><th scope="col">Outcome</th>
+                                <th scope="col">Affected records</th><th scope="col">Operation ID</th><th scope="col">Details</th></tr></thead>
+                            <tbody><?php foreach ($events as $event) :
+                                $local = (new DateTimeImmutable($event['date_creation']))->setTimezone($zone);
+                                ?>
+                                <tr>
+                                    <td><time datetime="<?= self::e($event['date_creation']) ?>"><?= self::e(Html::convDateTime($local->format('Y-m-d H:i:s'), with_seconds: true)) ?></time></td>
+                                    <td><?= self::e($event['actor_name'] ?? 'Account unavailable') ?>
+                                        <span class="text-secondary">#<?= self::e($event['actor_id']) ?></span></td>
+                                    <td><?= self::e(self::TYPES[$event['record_type']][0] ?? $event['record_type'] ?? '—') ?></td>
+                                    <td><?= self::e(AuditLog::ACTIONS[$event['action']] ?? $event['action']) ?></td>
+                                    <td><?= self::e(ucfirst($event['outcome'])) ?></td>
+                                    <td><?= self::e($event['affected_count'] ?? '—') ?></td>
+                                    <td><?= self::e($event['operation_id'] ?? '—') ?></td>
+                                    <td><details><summary>Event #<?= self::e($event['id']) ?></summary>
+                                        <dl class="cn-audit-detail mb-0">
+                                            <?php foreach (['value_before' => 'Previous values', 'value_after' => 'New values', 'reason' => 'Reason', 'failure_code' => 'Result code'] as $key => $label) : ?>
+                                                <dt><?= self::e($label) ?></dt>
+                                                <dd><?= self::e(is_array($event[$key]) ? json_encode($event[$key], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) : ($event[$key] ?? '—')) ?></dd>
+                                            <?php endforeach; ?>
+                                        </dl>
+                                    </details></td>
+                                </tr>
+                            <?php endforeach; ?></tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+                <nav class="d-flex flex-wrap gap-2" aria-label="Audit pages">
+                    <?php if ($before !== null && $error === null) : ?>
+                        <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::url(['tab' => 'audit'] + $filters)) ?>">Newest results</a>
+                    <?php endif; ?>
+                    <?php if ($hasNext) : ?>
+                        <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::url(['tab' => 'audit', 'before' => end($events)['id']] + $filters)) ?>">Older results</a>
+                    <?php endif; ?>
+                </nav>
+            </div>
+        </section>
+        <?php
+    }
+
+    private static function enabledBadge(?array $config): void
+    {
+        if ($config === null) {
+            self::badge('Not configured', 'neutral');
+            return;
+        }
+        self::badge((bool) $config['is_enabled'] ? 'Enabled' : 'Disabled', (bool) $config['is_enabled'] ? 'enabled' : 'neutral');
+    }
+
+    private static function badge(string $label, string $style): void
+    {
+        echo '<span class="badge cn-badge cn-badge-' . self::e($style) . '">' . self::e($label) . '</span>';
+    }
+
+    private static function savedNext(array $stats, string $field): string
+    {
+        return ($stats['exhausted'] ?? false) ? 'Exhausted' : ($stats[$field] ?? 'Unavailable');
+    }
+
+    private static function e(mixed $value): string
+    {
+        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
