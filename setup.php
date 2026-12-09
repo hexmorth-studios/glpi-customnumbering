@@ -8,13 +8,21 @@
 
 declare(strict_types=1);
 
-define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0-dev.3.4');
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0-dev.4.3');
 
 function plugin_init_customnumbering(): void
 {
     global $PLUGIN_HOOKS;
 
     $PLUGIN_HOOKS['csrf_compliant']['customnumbering'] = true;
+
+    \Glpi\Security\ReAuth\ReAuthManager::getInstance()->registerStrategy(
+        new \GlpiPlugin\Customnumbering\SeriesPassword()
+    );
+
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::POST_INIT]['customnumbering'] = [
+        \GlpiPlugin\Customnumbering\ReferenceListState::class, 'restoreNativeSort',
+    ];
 
     // References are displayed through the native Ticket search
     // option registered by hook.php.

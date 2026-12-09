@@ -330,3 +330,38 @@ body.theme-dark .cn-admin {
     .cn-admin .cn-selector .list-group { grid-template-columns: minmax(0, 1fr); }
     .cn-admin .cn-field-column { grid-row: auto; grid-template-rows: none; gap: .5rem; }
 }
+
+.cn-admin .cn-series-comparison {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: .75rem;
+}
+
+.cn-admin .cn-proposed-series {
+    color: var(--cn-enabled-fg);
+    background: var(--cn-enabled-bg);
+}
+
+.cn-admin .cn-series-definition {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .2rem .65rem;
+}
+
+.cn-admin .cn-series-definition dd { margin-bottom: 0; }
+
+.cn-admin .cn-series-action,
+.cn-admin .cn-series-submit {
+    color: var(--cn-draft-fg);
+    background: var(--cn-draft-bg);
+    border-color: var(--cn-draft-fg);
+}
+
+.cn-admin :is(.cn-series-action, .cn-series-submit):hover {
+    color: var(--cn-draft-bg);
+    background: var(--cn-draft-fg);
+}
+
+.cn-admin :is(.cn-series-action, .cn-series-submit):focus-visible {
+    outline-color: var(--cn-draft-fg);
+}

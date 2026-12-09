@@ -10,15 +10,21 @@ Sensitive administrative operations require verified fresh GLPI-native password 
 
 ## Numbering
 
-Each record type has an independent sequence. Native GLPI IDs and previously issued references are immutable. The initial custom number is independent of the native ID.
+Each record type has an independent sequence. Native GLPI IDs are immutable. The explicitly confirmed Reset Numbering operation is the sole exception to issued-reference immutability. The initial custom number is independent of the native ID.
 
 | Mode | Eligibility |
 |---|---|
-| Include existing | Number eligible new records while enabled. Existing records receive references through an explicitly approved historical job. |
+| Include existing | Number eligible new records while enabled. Reset Numbering immediately rebuilds eligible records in this mode. The separate historical workflow applies through its own approved operation. |
 | New records only | Number records through the creation hook from activation, ordered by the per-type allocation lock. This is the default for fresh installations, with numbering initially disabled. |
 | Advanced minimum native GLPI ID | Number new records while enabled when their native ID meets the inclusive threshold. Each migrated beta series can have one approved historical job within its existing threshold. |
 
-The active series is editable until it issues or reserves its first reference. Preparing a preview leaves it editable. Enablement stays independently editable. After the series locks, an authorised administrator can start a distinct series with a new prefix and revised width, initial number, or eligibility. Starting a series requires a reason, explicit confirmation, and verified GLPI-native step-up. It preserves previous references and the retired counter. The instance-wide authorisation and collision rules are in the [security model](../development/SECURITY_MODEL.md) and [architecture](../development/ARCHITECTURE.md).
+The active series is editable until it issues or reserves its first reference. A preview leaves it editable. Enablement stays independently editable.
+
+**Reset Numbering** rebuilds references for the selected type or all four types. Configure the prefix, width and initial number independently for each affected type. Rebuild previously numbered and unnumbered eligible records in ascending native GLPI ID order, excluding deleted records and templates. The replacement uses Include existing mode and enables live numbering with the next available number after the rebuilt cohort. A series with assigned references locks immediately. Audit Logs retains old-to-new mappings and the previous series and counter survive retirement.
+
+Review the affected types, record counts, previous and proposed mappings, first, last and next references, and remaining capacity. Warn that external emails, reports and integrations will retain their existing copies. Allow intentional reuse of values from the confirmed scope and protect unaffected references and historical reservations. A confirmed outstanding historical operation blocks resets that include its type. Commit all affected types together or preserve their complete previous state.
+
+**Start New Series** retires the current series and starts at a distinct, non-conflicting prefix, including manually selected calendar- or financial-year conventions. Existing references stay intact. Both actions require an administrative reason, explicit confirmation and fresh GLPI-native password verification. [Security model](../development/SECURITY_MODEL.md) · [Architecture](../development/ARCHITECTURE.md)
 
 ## Historical jobs
 

@@ -20,6 +20,7 @@
     }
 
     const { prefix, digits, start_number: start, min_glpi_id: minimum, numbering_mode: mode, enabled } = form.elements;
+    const seriesProposal = form.dataset.seriesProposal === '1';
     const next = form.dataset.savedNext;
     const savedStart = form.dataset.savedStart;
     const maxId = form.dataset.maxId;
@@ -38,7 +39,7 @@
 
         const width = Number(digits.value);
         const editedStart = start.value !== savedStart;
-        const number = editedStart ? start.value : next;
+        const number = seriesProposal || editedStart ? start.value : next;
         const id = minimum.value;
         let error = '';
         if (!mode.value) {
@@ -52,7 +53,7 @@
         } else if (isAdvanced && (!/^[1-9][0-9]*$/.test(id) || id.length > maxId.length ||
             (id.length === maxId.length && id > maxId))) {
             error = 'Enter a positive supported native GLPI ID.';
-        } else if (editedStart && next !== savedStart) {
+        } else if (!seriesProposal && editedStart && next !== savedStart) {
             error = 'The initial number cannot change after the counter has advanced.';
         } else if (number.length > width) {
             error = 'The saved counter exceeds the selected width.';
@@ -67,7 +68,8 @@
             warning.textContent = error;
         }
         warning.hidden = !error;
-        const status = enabled.checked ? 'Preview only' : 'Preview only · numbering disabled';
+        const isEnabled = seriesProposal ? form.dataset.enabled === '1' : enabled.checked;
+        const status = isEnabled ? 'Preview only' : 'Preview only · numbering disabled';
         if (state.textContent !== status) {
             state.textContent = status;
         }

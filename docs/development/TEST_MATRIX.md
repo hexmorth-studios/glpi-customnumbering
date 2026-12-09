@@ -64,7 +64,7 @@ Use the [visual acceptance checklist](UI_ACCEPTANCE.md) for UI-specific criteria
 | Permissions and step-up | Automated checks for fallback, bypass, replay, expiry, and revoked rights. Browser checks for verified native password confirmation and denial for unsupported methods. |
 | Upgrade and recovery | Disposable fresh and published-beta fixtures. Verify native IDs, references, counters, labels, and audit history. Exercise interrupted migration, recovery, and uninstall/reinstall. |
 | Configuration and audit | Standalone policy coverage, transactional database checks, and browser verification for validation, retained values, editability before first issue or reservation, locked settings, and audit filtering. |
-| Series rotation | Database checks for distinct prefixes, counter preservation, immutable prior references, and races with live allocation. Browser checks for reason and strong confirmation. |
+| Reset Numbering and Start New Series | Verify selected-type and all-type resets, numbered and unnumbered records, same-prefix reuse, different widths and starts, reservation and capacity checks, deleted/template exclusion, independent counters and locking. Observe concurrent creation at the native range lock, stale replay, and complete rollback on an interrupted connection and write failures. Compare native IDs and audit mappings. Re-run distinct-prefix and reference-preservation checks for Start New Series. |
 | Historical jobs | Compare preview and assigned ranges. Test all four types, continued live numbering, the migrated beta exception, stale plans, duplicates, pauses, retries, and cancellation. |
 | Interface and display | Owner browser tests for the exhaustion preview, heading and status badge spacing and contrast, consistent references, native links and search, and GLPI light and dark themes. |
 
@@ -79,3 +79,10 @@ Run **100**, **10,000**, and **100,000** records. Run the optional **1,000,000-r
 3. Lifecycle and release suite (not implemented): native install/activation/deactivation/uninstall/reinstall and upgrade, integrity, browser smoke, packaging and explicit version matrix. Do not equate quick CI with release readiness.
 
 [Quick checks CI](../../.github/workflows/quick-checks.yml) uses a GitHub-hosted runner, read-only contents permission, and checkout without credential persistence. It runs the standalone suite for pull requests and pushes to the integration and release branches. Record the observed check status. Changes to required checks or branch protection require separate owner authorisation.
+
+
+## M4 isolated write verification
+
+Run the M3 owner-retest regression and M4 HTTP harness against a disposable copy of the M3 database in the existing isolated fixture. The M4 copy uses the database name `glpi_customnumbering_scratch_m4_copy`, private GLPI config, session and log directories, a staged runtime at `/tmp/cn-m4-copy`, and multiple PHP development-server workers on the internal fixture network. Install and activate the staged plugin in the copy before testing. Run `python3 tests/fixtures/m4/http-checks.py --glpi-image <approved-local-image> <private-fixture-password-file>`. The harness verifies the fixture identity and the state worker refuses the owner's database.
+
+The harness compares committed configuration, series, counters, references, native IDs, operation reservations, and audit events. It observes database lock waits to synchronise administrative and allocation requests. Injected errors apply only on the disposable copy. Chromium checks both native themes, narrow and desktop layouts, keyboard and axe coverage, and the native password flow. See [M4 acceptance](UI_ACCEPTANCE.md#m4--reset-numbering-and-start-new-series).

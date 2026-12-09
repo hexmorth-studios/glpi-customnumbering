@@ -11,7 +11,7 @@ use RuntimeException;
 
 final class StorageSchema
 {
-    public const VERSION = 1;
+    public const VERSION = 2;
     public const PREFIX = 'glpi_plugin_customnumbering_';
     public const TABLE = self::PREFIX . 'schema';
     public const CONFIGS = self::PREFIX . 'configs';
@@ -21,6 +21,7 @@ final class StorageSchema
     public const SETTINGS = self::PREFIX . 'settings';
     public const OPERATIONS = self::PREFIX . 'operations';
     public const CANDIDATES = self::PREFIX . 'candidates';
+    public const RESET_MAPPINGS = self::PREFIX . 'reset_mappings';
     public const AUDIT = self::PREFIX . 'audit';
     public const LABELS = [
         'ticket_column_label' => 'Ticket #',

@@ -17,6 +17,7 @@ use Throwable;
 final class AdminAccess
 {
     public const OPERATIONS = 'plugin_customnumbering_operations';
+    public const MANAGE_SERIES = 'plugin_customnumbering_series';
     public const AUDIT = 'plugin_customnumbering_audit';
 
     public static function url(array $query = []): string
@@ -53,6 +54,38 @@ final class AdminAccess
         ])->current() !== null;
     }
 
+    public static function seriesUrl(array $query = []): string
+    {
+        global $CFG_GLPI;
+        return rtrim($CFG_GLPI['root_doc'] ?? '', '/') . '/plugins/customnumbering/front/series.php'
+            . ($query === [] ? '' : '?' . http_build_query($query));
+    }
+
+    public static function canManageSeries(DBmysql $db, bool $lock = false): bool
+    {
+        $actor = (int) Session::getLoginUserID();
+        $profile = (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0);
+        if ($actor < 1 || $profile < 1 || ($_SESSION['glpiactiveprofile']['interface'] ?? null) !== 'central'
+            || isset($_SESSION['impersonator_info']) || !Session::haveRight(Config::$rightname, UPDATE)
+            || !Session::haveRight(self::MANAGE_SERIES, UPDATE)) {
+            return false;
+        }
+
+        $right = self::MANAGE_SERIES;
+        $rightsTable = ProfileRight::getTable();
+        $assignments = Profile_User::getTable();
+        $locking = $lock ? ' FOR UPDATE' : '';
+        $rights = [];
+        foreach ($db->doQuery("SELECT name, rights FROM $rightsTable WHERE profiles_id = $profile"
+            . " AND name IN ('config', '$right')$locking") as $row) {
+            $rights[$row['name']] = (int) $row['rights'];
+        }
+        return (($rights[Config::$rightname] ?? 0) & UPDATE) === UPDATE
+            && (($rights[$right] ?? 0) & UPDATE) === UPDATE
+            && $db->doQuery("SELECT id FROM $assignments WHERE users_id = $actor AND profiles_id = $profile"
+                . " AND entities_id = 0 AND is_recursive = 1 LIMIT 1$locking")->fetch_row() !== null;
+    }
+
     public static function install(DBmysql $db): void
     {
         global $GLPI_CACHE;
@@ -60,12 +93,12 @@ final class AdminAccess
         $db->beginTransaction();
         try {
             foreach ($db->request(['SELECT' => ['id'], 'FROM' => Profile::getTable()]) as $row) {
-                $existing = ProfileRight::getProfileRights($row['id'], [self::OPERATIONS, self::AUDIT]);
-                foreach ([self::OPERATIONS, self::AUDIT] as $right) {
+                $existing = ProfileRight::getProfileRights($row['id'], [self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES]);
+                foreach ([self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES] as $right) {
                     if (!array_key_exists($right, $existing) && !$db->insert(ProfileRight::getTable(), [
                         'profiles_id' => $row['id'],
                         'name' => $right,
-                        'rights' => isset($administrators[$row['id']]) ? READ : 0,
+                        'rights' => isset($administrators[$row['id']]) ? ($right === self::MANAGE_SERIES ? UPDATE : READ) : 0,
                     ])) {
                         throw new \RuntimeException('Unable to register Custom Numbering profile rights.');
                     }

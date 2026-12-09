@@ -35,3 +35,17 @@ The M2 rehearsal used a published beta backup restored with matching code and ve
 4. Confirm the version 1 readiness marker and before-and-after invariants. Inspect native profile grants and approve delegation and audit-reader scope. Activate only after those checks, then run the owner browser checklist and record the result. A file-only rollback cannot restore rights or undo audited writes. Use the paired backup before new writes, or follow the forward recovery boundary after writes.
 
 P7 deployment and database changes require separate owner approval. [M3 browser checklist](UI_ACCEPTANCE.md#m3-owner-browser-checklist)
+
+
+### M4 isolated browser fixture deployment
+
+M4 uses schema version 1 and adds the native series-management profile right. Rehearse installation and write tests on a disposable database copy in the existing isolated fixture. Keep the copy separate from the owner's browser endpoint.
+
+1. Check the authorised baseline, fixture container and database identity, schema readiness, and installed runtime checksums. Snapshot native IDs, plugin tables, reference uniqueness, and existing profile grants.
+2. Deactivate the plugin and capture a paired runtime and database backup. Verify the staged runtime inventory, including the native password prompt template. Install the files under the GLPI application account and run the native forced plugin install to register the right. Keep the plugin inactive until installation succeeds.
+3. Reactivate and compare the protected snapshots and installed file checksums. Verify the expected series grants and existing grants. Smoke-test Configuration, Operations, and Audit Logs on the owner endpoint. Run write scenarios on the disposable copy.
+
+
+### M4-R1 schema version 2
+
+Use the fixture procedure above for the additive version 2 migration. Deactivate and capture a paired code and database backup before upgrading. Validate the old storage and the empty reset-mapping table before publishing schema version 2. A verified interrupted checkpoint with version 1 and an empty mapping table can retry the native install. Check that native IDs, existing references, configuration, counters, existing series, reservations, audit rows and both unique indexes match the preflight snapshot. Use paired rollback before any new reset commits. After a commit, use forward recovery that accounts for the recorded old-to-new mappings.

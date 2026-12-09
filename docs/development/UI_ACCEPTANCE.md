@@ -93,7 +93,7 @@ The series contract returned decimal text for an exact next number above JavaScr
 | UI-AC-20 | M3 | Audit empty, loading, error, and denial | Initial empty history, no results, loading, failure, and denied access are distinguishable. Denial leaks no entries. Routine edit, delete, export, and retention controls are absent. | Automated, owner browser, security, accessibility | State captures and profile checks showing no protected rows or mutation controls. | HTTP PASS — empty, no results, injected database failure, denial and read-only routes. Browser loading feedback pending. |
 | UI-AC-21 | M3 | CN-UI-001 heading and badge spacing | Record-type headings, badges, and the enable switch align with readable spacing. Long labels wrap without overlap. | Visual, owner browser | Light and dark views at desktop and narrower widths with long labels. | Chromium PASS — heading, badges, switch and lock indicators reflowed in the tested GLPI palettes. Owner retest pending. |
 | UI-AC-22 | M3 | CN-UI-002 badge contrast | Status text remains readable on its badge in both themes, reaching 4.5:1 for normal-sized status text. Text or icon labelling accompanies colour. | Visual, accessibility | Measured foreground/background ratios and accessible labels in both themes. | CSS and Chromium PASS — the six badge pairs measured at least 9.17:1. The Configuration panel passed scoped axe WCAG checks in both tested GLPI palettes. |
-| UI-AC-23 | M3 | Four-type reference presentation | Incident, Request, Change, and Problem lists and headings show the correct custom reference. Native IDs, links, searches, and navigation still work. Items without a reference remain reachable with a native ID fallback. | Automated, owner browser, visual | List and detail captures for each type with and without a reference, plus link and search results. | HTTP and Chromium PASS — native searches, rendered ID replacement and fallback, numeric ID sorting, links and detail headings passed for all four types. See the native list limitation below. |
+| UI-AC-23 | M3 | Four-type reference presentation | Incident, Request, Change, and Problem lists and headings show the correct custom reference. Native IDs, links, searches, and navigation still work. Items without a reference remain reachable with a native ID fallback. | Automated, owner browser, visual | List and detail captures for each type with and without a reference, plus link and search results. | HTTP and Chromium PASS — native searches, rendered ID replacement and fallback, numeric ID sorting, links and detail headings passed for all four types. See the native list presentation below. |
 | UI-AC-24 | M3 | Responsive configuration | The selector, form, summary, and actions remain usable at desktop and smaller widths and at zoom. Keyboard focus and reading order follow the reflowed layout. | Visual, accessibility, owner browser | Recorded viewport and zoom captures, keyboard order, and any native shell limitation. | Chromium PASS — the locked Advanced form fit at 1440 × 900 and 1280 × 800. Narrow checks covered 768, 720 and 390 CSS pixels and keyboard order. Browser zoom controls and screen readers remain for owner retest. |
 
 ### M3 owner browser checklist
@@ -103,9 +103,9 @@ Run on the approved isolated fixture or after an explicitly approved P7 deployme
 1. **Navigation and theme.** Open Custom Numbering from the GLPI Tools menu. Switch between Configuration, Operations and Audit Logs as an administrator. Repeat as a configuration-only user, an operator, an auditor, and an ungranted user. Check direct URL denial. Confirm that the Operations page has read-only data and no historical or rotation action.
 2. **Configuration and layout.** For each type, compare the selector badge, saved fields and grouped statistics with the fixture. Change all three modes on an editable series and check that the minimum native ID stays visible and becomes editable in Advanced mode. Enter an invalid draft, correct it, and compare the saved and draft previews. Verify the lock indicators, exhausted toggle and unavailable series. Open Reference columns under Display settings and verify independent column label edits. Try both GLPI themes at desktop width, narrow width, and 200% zoom. Verify focus visibility, label announcements, keyboard order, and long headings and badges.
 3. **Audit Logs.** Filter by type, action, actor, outcome, dates and operation ID as applicable. Change GLPI date and timezone preferences, then confirm that the displayed timezone and the inclusive date filters agree. Open details, navigate older results, and return to the latest results with the filter retained. Check no-match and error feedback and keyboard access to the scrollable results.
-4. **Native references.** Include the Custom Numbering search option in each native list through Display preferences or reference criteria. Compare numbered and unnumbered incidents, requests, changes and problems. Confirm that the visible ID presentation uses the configured column label and falls back to the numeric ID. Sort by the native ID column, search by reference using Contains and by numeric ID, and follow the record links. Check the detail heading after its GLPI tab loads.
+4. **Native references.** Include the Custom Numbering search option in each native list through Display preferences or reference criteria. Compare numbered and unnumbered incidents, requests, changes and problems. Confirm that the visible ID presentation uses the configured column label and falls back to the numeric ID. Sort by the displayed reference column, search by reference using Contains and by numeric ID, and follow the record links. Remove the reference option to verify native ID sorting. Check the detail heading after its GLPI tab loads.
 
-GLPI 12.0.2 supplies reference values to the list through the plugin search option. A list that supplies only the native ID column retains the native presentation until the reference option is included. When both columns are present, the combined display keeps numeric GLPI ID sorting. The separate native reference sort is available when the reference column is displayed on its own.
+GLPI 12.0.2 supplies references through the Custom Numbering search option. When the ID and reference columns are both present, the reference column occupies the ID column position and keeps its native sort control. The full result set sorts by the stored reference in either direction. Unnumbered rows display their native IDs and stay at the end in ascending native ID order. Lists that display the ID column alone keep native numeric sorting.
 
 ### M3-R1 observed evidence
 
@@ -152,14 +152,60 @@ Automated evidence and existing qualifications remain
 applicable. Browser checks not explicitly completed
 by the owner remain unverified by the owner.
 
-## M4 — Start new series
+## M4 — Reset Numbering and Start New Series
 
-| ID | Milestone | Scenario | Expected behaviour | Verification | Required evidence | Status |
-|---|---|---|---|---|---|---|
-| UI-AC-25 | M4 | Series comparison | The panel shows the selected type, active series and settings, and the proposed prefix, width, start, and eligibility. Current and retired series are visibly distinguished. | Owner browser, visual | Before-and-after preview and current/retired series views. | NOT TESTED |
-| UI-AC-26 | M4 | Invalid proposal and collision | A missing reason, invalid settings, or colliding namespace blocks rotation with specific guidance. The saved series and references remain intact. | Automated, database-backed, owner browser | Rejected proposals with validation feedback and unchanged series snapshots. | NOT TESTED |
-| UI-AC-27 | M4 | Secure confirmation and cancellation | The action requires explicit acknowledgement and native step-up. Cancelling, denial, or expired intent leaves the original series active. The plugin presents no password input. | Security, automated, owner browser | Successful handoff and cancellation, expiry, and denial evidence without credentials. | NOT TESTED |
-| UI-AC-28 | M4 | Successful rotation | After confirmed rotation the new series is visible, the original is retired, and previous references stay unchanged. The new series is editable until its first issue or reservation. | Database-backed, owner browser | Before-and-after series, references, counter and audit evidence, plus the resulting UI. | NOT TESTED |
+| ID | Milestone | Scenario | Expected behaviour | Verification | Status |
+|---|---|---|---|---|---|
+| UI-AC-25 | M4-R1 | Scope and preview | Reset shows selected or all types with independent inputs, counts, first, last and next references, capacity validation, and paged old-to-new mappings. | HTTP, Chromium, owner browser | Automated pass. Revised reset awaits owner testing. |
+| UI-AC-26 | M4-R1 | Rejection and recovery | Invalid capacity or namespace, an outstanding operation, stale review, or interrupted write leaves all affected types intact. | Database and HTTP, owner browser | Automated pass, including rollback after the database connection was killed. |
+| UI-AC-27 | M4-R1 | Native confirmation | Review warns that issued references can change and external copies keep their old values. A reason, acknowledgement and fresh native password proof are required. | HTTP, Chromium, owner browser | Automated pass. Cancellation, incorrect password, stale and replayed intents, and revoked permission verified. |
+| UI-AC-28 | M4 | Start New Series | A distinct prefix starts a replacement without changing issued references. The retired counter survives. | Database and owner browser | Initial owner testing passed. M4-R1 regression passed. |
+| UI-AC-28A | M4-R1 | Atomic rebuild | Numbered and unnumbered eligible records receive ordered references. The next native creation uses the replacement counter. All scopes preserve native IDs, historical reservations and audit mappings. | Database and HTTP, owner browser | Automated pass. Revised reset awaits owner testing. |
+
+### M4-R1 owner browser checklist
+
+1. Open Tools → Custom Numbering. Check that the Configuration layout and Start New Series are unchanged. Open Reset Numbering for Incident and compare the existing and proposed values. Confirm the selected and all-type scope choices are present.
+2. Preview a selected-type reset. Verify the count, previous and new mappings, next number, reason and the external-copy warning. Cancel the review or native prompt once before confirming a valid proposal. Compare the affected records, the next new Incident, the other types, and the Audit Logs mappings.
+3. Check that an outstanding confirmed Request job blocks Reset all four record types. The all-type success path was verified on the isolated copy after closing the synthetic job there.
+4. Check both native themes and a narrow viewport, including keyboard focus and mapping table scrolling.
+
+### M4-R1 observed evidence
+
+The isolated GLPI 12.0.2 and MariaDB 11.8.9 checks rebuilt both scopes, observed a concurrent Incident wait at the native range lock and receive the next reference, and interrupted a database connection after replacement writes began. References, counters, mappings and successful audit events matched the pre-operation state after rollback. A fresh review completed the same all-type request. The additive schema upgrade and its interrupted checkpoint retry preserved existing rows and indexes.
+
+Build 1.0.0-dev.4.1 is active in the existing owner fixture at schema version 2. Deployment preserved prior references, native IDs, counters, series, reservations, grants, audit rows and both unique indexes. The verification copy passed 113 HTTP checks and Chromium coverage in Auror and Dark Auror. The owner fixture retains the outstanding Request job, so a successful all-type reset was exercised on the copy.
+
+### M4-R2 owner sorting retest
+
+1. Include the Custom Numbering option in Display preferences for Tickets, Changes and Problems alongside the native ID. Click the configured heading in each direction. Check mixed prefixes and number widths, then move to the next page and verify the same sorting and filters apply.
+2. Check the numeric fallback and record link for an unnumbered item. Search by both reference and native ID.
+3. Remove the Custom Numbering option while keeping the native ID column. Verify numeric sorting in both directions.
+
+M4-R2 build 1.0.0-dev.4.2 is deployed to the existing isolated browser fixture. The GLPI 12.0.2 and MariaDB 11.8.9 checks passed for both sort directions over two pages, mixed Incident and Request prefixes, different widths, unnumbered fallbacks, filters and native ID links. Chromium verified the reference and native ID headings after clicks and pagination. The owner fixture's protected snapshots matched after deployment and smoke checks. Owner sorting retest is pending.
+
+### M4-R3 and final owner acceptance
+
+On 9 December 2026, the owner accepted the M4 implementation,
+including the revised Reset Numbering functionality,
+Start New Series and reference column sorting.
+
+Owner observations confirmed:
+
+- Reset Numbering for all four individual record types.
+- Request reset after controlled resolution of the synthetic
+  outstanding historical operation.
+- Start New Series functionality.
+- Ascending and descending custom reference sorting
+  across mixed Incident and Request references.
+- CN-M4-002 correction: native ID presentation is restored
+  after removing the sorted custom reference column,
+  without requiring logout and login.
+
+M4 is accepted as PASS — QUALIFIED.
+
+Existing automated evidence and qualifications remain applicable.
+Automated M4-R3 results and browser scenarios not explicitly
+confirmed remain subject to final verification.
 
 ## M5 — Historical numbering
 
