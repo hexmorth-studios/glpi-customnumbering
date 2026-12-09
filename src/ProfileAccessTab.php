@@ -30,6 +30,7 @@ final class ProfileAccessTab extends CommonGLPI
         }
         $item->displayRightsChoiceMatrix([
             ['field' => AdminAccess::OPERATIONS, 'rights' => [READ => __('Read')], 'label' => 'Custom Numbering operations'],
+            ['field' => AdminAccess::MANAGE_SERIES, 'rights' => [UPDATE => __('Update')], 'label' => 'Reset Numbering and Start New Series'],
             ['field' => AdminAccess::AUDIT, 'rights' => [READ => __('Read')], 'label' => 'Custom Numbering audit logs'],
         ], ['title' => 'Custom Numbering', 'canedit' => $canEdit]);
         echo '<p class="text-muted">Access also requires a recursive assignment at the root entity.</p>';

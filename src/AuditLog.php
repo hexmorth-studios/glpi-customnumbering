@@ -13,6 +13,8 @@ use Throwable;
 final class AuditLog
 {
     public const ACTIONS = [
+        'reset_numbering' => 'Reset Numbering',
+        'start_new_series' => 'Start New Series',
         'update_configuration' => 'Configuration changed',
         'change_mode' => 'Numbering mode changed',
         'enable' => 'Numbering enabled',
@@ -47,7 +49,39 @@ final class AuditLog
         }
     }
 
-    public static function rejection(DBmysql $db, int $actor, ?string $type, string $action, string $code): void
+    public static function series(
+        DBmysql $db, int $actor, string $action, string $type, string $reason, array $before, array $after
+    ): void {
+        $fields = array_fill_keys([...self::CONFIG_FIELDS, 'active_series_id', 'next_number', 'config_revision'], true);
+        if (!$db->insert(StorageSchema::AUDIT, [
+            'actor_id' => $actor, 'action' => $action, 'record_type' => $type, 'reason' => $reason,
+            'value_before' => json_encode(array_intersect_key($before, $fields), JSON_THROW_ON_ERROR),
+            'value_after' => json_encode(array_intersect_key($after, $fields), JSON_THROW_ON_ERROR),
+            'outcome' => 'success', 'affected_count' => 1,
+        ])) {
+            throw new RuntimeException('Unable to write series audit event.');
+        }
+    }
+
+    public static function reset(DBmysql $db, array $intent, array $before, array $after, int $count): string
+    {
+        $fields = array_fill_keys([...self::CONFIG_FIELDS, 'active_series_id', 'next_number', 'config_revision'], true);
+        $settings = static fn (array $row): array => array_intersect_key($row, $fields);
+        if (!$db->insert(StorageSchema::AUDIT, [
+            'actor_id' => $intent['binding']['actor'], 'action' => 'reset_numbering',
+            'record_type' => count($after) === 1 ? array_key_first($after) : null,
+            'reason' => $intent['reason'], 'outcome' => 'success', 'affected_count' => $count,
+            'value_before' => json_encode(array_map($settings, $before), JSON_THROW_ON_ERROR),
+            'value_after' => json_encode(array_map($settings, $after), JSON_THROW_ON_ERROR),
+        ])) {
+            throw new RuntimeException('Unable to write the Reset Numbering audit event.');
+        }
+        return (string) $db->insertId();
+    }
+
+    public static function rejection(
+        DBmysql $db, int $actor, ?string $type, string $action, string $code, bool $failed = false
+    ): void
     {
         if ($actor < 1) {
             return;
@@ -56,7 +90,12 @@ final class AuditLog
             StorageSchema::requireReady($db);
             if (!$db->insert(StorageSchema::AUDIT, [
                 'actor_id' => $actor, 'action' => $action, 'record_type' => $type,
-                'outcome' => $action === 'access_denied' ? 'denied' : 'rejected', 'failure_code' => $code,
+                'outcome' => match (true) {
+                    $failed => 'failed',
+                    $action === 'access_denied' => 'denied',
+                    default => 'rejected',
+                },
+                'failure_code' => $code,
                 'affected_count' => 0,
             ])) {
                 throw new RuntimeException('Unable to write rejection audit event.');

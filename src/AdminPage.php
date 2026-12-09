@@ -87,7 +87,11 @@ final class AdminPage
                             <?php if ($showColumnLabels) {
                                 self::columnLabels($draft, $type);
                             } elseif ($tab === 'configuration') {
-                                self::configuration($type, $configs[$type] ?? null, $stats, $draft, isset($tabs['operations']));
+                                $canManageSeries = $stats['status'] === 'available' && AdminAccess::canManageSeries($db);
+                                self::configuration($type, $configs[$type] ?? null, $stats, $draft, isset($tabs['operations']), $canManageSeries);
+                                if ($canManageSeries) {
+                                    self::seriesActions($type);
+                                }
                             } else {
                                 self::operations($type, $stats, $series, $operations);
                             } ?>
@@ -101,6 +105,282 @@ final class AdminPage
         <script src="<?= self::e($assets . 'js/config-preview.js?v=' . PLUGIN_CUSTOMNUMBERING_VERSION) ?>" defer></script>
         <?php
     }
+
+    public static function series(
+        string $type, string $action, ?array $current, array $draft, string $reason, ?array $review, bool $supported, ?string $error
+    ): void {
+        global $CFG_GLPI;
+        $label = SeriesOperation::ACTIONS[$action];
+        $back = AdminAccess::url(['type' => $type]);
+        $target = AdminAccess::seriesUrl();
+        ?>
+        <main class="container-fluid cn-admin" id="cn-admin">
+            <div class="card">
+                <div class="card-header cn-panel-heading">
+                    <h1 class="h2 mb-0"><?= self::e($label . ' — ' . self::TYPES[$type][0]) ?></h1>
+                </div>
+                <div class="card-body">
+                    <?php if ($error !== null) : ?><div class="alert alert-danger" role="alert"><?= self::e($error) ?></div><?php endif; ?>
+                    <p>Choose a distinct prefix for a new numbering convention or period, such as a calendar or financial year.</p>
+                    <p>Existing issued and reserved references and native GLPI IDs will remain unchanged. The operation is recorded in Audit Logs.</p>
+                    <?php if (!$supported) : ?>
+                        <div class="alert alert-warning" role="status">This operation requires GLPI password confirmation. It is unavailable for this sign-in method.</div>
+                    <?php endif; ?>
+                    <?php if ($current !== null) : ?>
+                        <div class="cn-series-comparison">
+                            <?php self::seriesSummary('Current configuration', $current); ?>
+                            <?php if ($review !== null) {
+                                self::seriesSummary('Proposed configuration', $review['proposal'], proposed: true);
+                            } ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($review !== null) : ?>
+                        <p class="mt-3">The current series will be retired with its final counter. The replacement will start at the proposed initial sequence.</p>
+                        <p class="text-break"><strong>Reason</strong> <?= self::e($review['reason']) ?></p>
+                        <form method="post" action="<?= self::e($target) ?>">
+                            <input type="hidden" name="intent" value="<?= self::e($review['id']) ?>">
+                            <label class="form-check mt-3">
+                                <input class="form-check-input" type="checkbox" name="acknowledge" value="1" required>
+                                <span class="form-check-label">I confirm this change for <?= self::e(self::TYPES[$type][0]) ?>. Existing references remain unchanged and the change is audited.</span>
+                            </label>
+                            <div class="d-flex flex-wrap gap-2 mt-3">
+                                <button class="btn btn-primary cn-series-submit" type="submit" name="action" value="confirm">Verify with GLPI</button>
+                                <button class="btn btn-outline-secondary" type="submit" name="action" value="cancel" formnovalidate>Cancel</button>
+                            </div>
+                        </form>
+                    <?php elseif ($supported && $current !== null && !$current['historical_outstanding']) : ?>
+                        <?php
+                        $values = $draft + $current;
+                        try {
+                            $normalized = SeriesOperation::proposal(array_map('strval', array_intersect_key($values,
+                                array_flip(['prefix', 'digits', 'start_number', 'min_glpi_id', 'numbering_mode']))), $current);
+                            $next = ReferenceFormatter::format($normalized['prefix'], $normalized['start_number'], $normalized['digits']);
+                        } catch (\InvalidArgumentException) {
+                            $next = 'Invalid draft';
+                        }
+                        ?>
+                        <form class="cn-settings mt-3" method="post" action="<?= self::e($target) ?>"
+                            data-series-proposal="1" data-locked="0" data-available="1"
+                            data-enabled="<?= (int) $current['is_enabled'] ?>" data-max-id="<?= PHP_INT_MAX ?>">
+                            <input type="hidden" name="action" value="prepare">
+                            <input type="hidden" name="operation" value="<?= self::e($action) ?>">
+                            <input type="hidden" name="record_type" value="<?= self::e($type) ?>">
+                            <h2 class="h4">Proposed configuration</h2>
+                            <?php self::configurationFields($type, $values, false); ?>
+                            <?php self::configurationHelp($values, false); ?>
+                            <div class="cn-summary-tile my-3" aria-live="polite" aria-atomic="true">
+                                <span class="form-label">Next reference preview</span>
+                                <strong id="cn-draft-preview" class="cn-reference cn-reference-draft"><?= self::e($next) ?></strong>
+                                <span class="text-secondary" id="cn-draft-state"><?= $current['is_enabled'] ? 'Preview only' : 'Preview only · numbering disabled' ?></span>
+                                <span class="text-danger" id="cn-preview-warning" hidden></span>
+                            </div>
+                            <label class="form-label" for="cn-series-reason">Reason</label>
+                            <textarea class="form-control" id="cn-series-reason" name="reason" maxlength="240" required><?= self::e($reason) ?></textarea>
+                            <div class="d-flex flex-wrap gap-2 mt-3">
+                                <button class="btn btn-primary cn-series-submit" type="submit">Review <?= self::e($label) ?></button>
+                                <a class="btn btn-outline-secondary" href="<?= self::e($back) ?>">Cancel</a>
+                            </div>
+                        </form>
+                    <?php else : ?>
+                        <?php if ($current['historical_outstanding'] ?? false) : ?>
+                            <div class="alert alert-warning" role="status">A confirmed historical operation is still outstanding for this record type.</div>
+                        <?php endif; ?>
+                        <a class="btn btn-outline-secondary" href="<?= self::e($back) ?>">Return to Configuration</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </main>
+        <script src="<?= self::e(rtrim($CFG_GLPI['root_doc'] ?? '', '/') . '/plugins/customnumbering/js/config-preview.js?v=' . PLUGIN_CUSTOMNUMBERING_VERSION) ?>" defer></script>
+        <?php
+    }
+
+    public static function bulkReset(
+        string $type, string $scope, array $current, array $draft, string $reason, ?array $review,
+        ?array $plan, int $page, bool $supported, ?string $error
+    ): void {
+        $target = AdminAccess::seriesUrl();
+        $back = AdminAccess::url(['type' => $type]);
+        $base = ['operation' => 'reset_numbering', 'type' => $type];
+        ?>
+        <main class="container-fluid cn-admin" id="cn-admin">
+            <section class="card" aria-labelledby="cn-reset">
+                <div class="card-header"><h1 class="h2 mb-0" id="cn-reset">Reset Numbering</h1></div>
+                <div class="card-body">
+                    <p>Reassign references to eligible existing records in native GLPI ID order. Numbering will be enabled in Include existing mode for each affected type.</p>
+                    <div class="alert alert-warning">Previously issued references can change. External emails, reports and integrations will not be updated automatically. Native GLPI IDs stay the same.</div>
+                    <?php if ($error !== null) : ?><div class="alert alert-danger" role="alert"><?= self::e($error) ?></div><?php endif; ?>
+                    <?php if (!$supported) : ?>
+                        <p role="status">This operation requires GLPI password confirmation. It is unavailable for this sign-in method.</p>
+                    <?php elseif ($review !== null && $plan !== null) : ?>
+                        <?php $total = $plan['count']; ?>
+                        <h2 class="h3">Review Reset Numbering</h2>
+                        <p><?= self::e(self::formatCount((string) $total)) ?> affected records. Capacity and reference availability have been checked.</p>
+                        <div class="cn-series-comparison mb-3">
+                            <?php foreach ($plan['stats'] as $affected => $stats) : ?>
+                                <?php $proposal = $review['proposal'][$affected]; ?>
+                                <section class="cn-summary-tile cn-proposed-series">
+                                    <h3 class="h4"><?= self::e(self::TYPES[$affected][0]) ?></h3>
+                                    <dl class="cn-series-definition mb-0">
+                                        <?php foreach ([
+                                            'Custom prefix' => $proposal['prefix'] === '' ? 'Numeric only' : $proposal['prefix'],
+                                            'Number width' => $proposal['digits'], 'Initial sequence number' => $proposal['start_number'],
+                                            'Affected records' => self::formatCount((string) $stats['count']),
+                                            'First proposed reference' => $stats['first'] ?? '—',
+                                            'Last proposed reference' => $stats['last'] ?? '—',
+                                            'Next available reference' => $stats['next_reference'],
+                                            'Available capacity after reset' => self::formatCount((string) $stats['remaining']),
+                                        ] as $label => $value) : ?>
+                                            <dt><?= self::e($label) ?></dt><dd><?= self::e($value) ?></dd>
+                                        <?php endforeach; ?>
+                                    </dl>
+                                </section>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php if ($total > 0) : ?>
+                            <?php self::referenceMappings($plan['mappings']); ?>
+                            <?php if ($total > 100) : ?>
+                                <nav class="d-flex flex-wrap gap-2" aria-label="Preview mapping pages">
+                                    <?php $params = $base + ['review' => '1']; ?>
+                                    <?php if ($page > 1) : ?>
+                                        <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::seriesUrl($params + ['page' => 1])) ?>">First mappings</a>
+                                        <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::seriesUrl($params + ['page' => $page - 1])) ?>">Previous mappings</a>
+                                    <?php endif; ?>
+                                    <?php if ($page * 100 < $total) : ?>
+                                        <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::seriesUrl($params + ['page' => $page + 1])) ?>">Next mappings</a>
+                                    <?php endif; ?>
+                                </nav>
+                            <?php endif; ?>
+                        <?php endif; ?>
+                        <p class="text-break mt-3"><strong>Reason</strong> <?= self::e($reason) ?></p>
+                        <form method="post" action="<?= self::e($target) ?>">
+                            <input type="hidden" name="intent" value="<?= self::e($review['id']) ?>">
+                            <label class="form-check mt-3">
+                                <input class="form-check-input" type="checkbox" name="acknowledge" value="1" required>
+                                <span class="form-check-label">I acknowledge that existing references can change and external copies will need to be updated separately.</span>
+                            </label>
+                            <div class="d-flex flex-wrap gap-2 mt-3">
+                                <button class="btn btn-primary cn-series-submit" type="submit" name="action" value="confirm">Verify with GLPI</button>
+                                <button class="btn btn-outline-secondary" type="submit" name="action" value="cancel" formnovalidate>Cancel</button>
+                            </div>
+                        </form>
+                    <?php else : ?>
+                        <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Reset scope">
+                            <?php foreach (['selected' => 'Reset ' . self::TYPES[$type][0] . ' only', 'all' => 'Reset all four record types'] as $choice => $label) : ?>
+                                <a class="btn btn-outline-secondary cn-series-action"
+                                    <?= $scope === $choice ? 'aria-current="page"' : '' ?>
+                                    href="<?= self::e(AdminAccess::seriesUrl($base + ['scope' => $choice])) ?>"><?= self::e($label) ?></a>
+                            <?php endforeach; ?>
+                        </nav>
+                        <?php $blocked = array_filter($current, static fn ($row) => (bool) $row['historical_outstanding']); ?>
+                        <?php if ($blocked !== []) : ?>
+                            <p class="alert alert-warning" role="status">A confirmed historical operation is still outstanding for
+                                <?= self::e(implode(', ', array_map(static fn ($key) => self::TYPES[$key][0], array_keys($blocked)))) ?>.</p>
+                        <?php elseif (count($current) === ($scope === 'all' ? 4 : 1)) : ?>
+                            <form method="post" action="<?= self::e($target) ?>">
+                                <input type="hidden" name="action" value="prepare">
+                                <input type="hidden" name="operation" value="reset_numbering">
+                                <input type="hidden" name="record_type" value="<?= self::e($type) ?>">
+                                <input type="hidden" name="scope" value="<?= self::e($scope) ?>">
+                                <div class="cn-series-comparison mb-3">
+                                    <?php foreach ($current as $affected => $saved) : ?>
+                                        <fieldset class="cn-summary-tile">
+                                            <legend class="h4"><?= self::e(self::TYPES[$affected][0]) ?></legend>
+                                            <?php foreach ([
+                                                'prefix' => ['Custom prefix', 32], 'digits' => ['Number width', 2],
+                                                'start_number' => ['Initial sequence number', 18],
+                                            ] as $field => [$label, $length]) : ?>
+                                                <?php
+                                                $value = $draft[$affected][$field] ?? $saved[$field];
+                                                self::field($label, "cn-reset-$affected-$field", "proposed[$affected][$field]",
+                                                    is_string($value) || is_int($value) ? $value : $saved[$field], $length, false);
+                                                ?>
+                                            <?php endforeach; ?>
+                                        </fieldset>
+                                    <?php endforeach; ?>
+                                </div>
+                                <label class="form-label" for="cn-reset-reason">Reason</label>
+                                <textarea class="form-control" id="cn-reset-reason" name="reason" maxlength="240" required><?= self::e($reason) ?></textarea>
+                                <button class="btn btn-primary cn-series-submit mt-3" type="submit">Review Reset Numbering</button>
+                                <a class="btn btn-outline-secondary mt-3" href="<?= self::e($back) ?>">Cancel</a>
+                            </form>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                    <?php if (!$supported || ($review === null && (count($current) !== ($scope === 'all' ? 4 : 1) || ($blocked ?? []) !== []))) : ?>
+                        <a class="btn btn-outline-secondary" href="<?= self::e($back) ?>">Return to Configuration</a>
+                    <?php endif; ?>
+                </div>
+            </section>
+        </main>
+        <?php
+    }
+
+    private static function referenceMappings(array $rows): void
+    {
+        ?>
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Reference mappings">
+            <table class="table table-vcenter">
+                <thead><tr><th scope="col">Record type</th><th scope="col">Native GLPI ID</th>
+                    <th scope="col">Previous reference</th><th scope="col">New reference</th></tr></thead>
+                <tbody>
+                    <?php foreach ($rows as $row) : ?>
+                        <tr><td><?= self::e(self::TYPES[$row['record_type']][0]) ?></td>
+                            <td><?= self::e($row['items_id']) ?></td>
+                            <td><?= self::e($row['old_reference'] ?? 'Unnumbered') ?></td>
+                            <td><?= self::e($row['new_reference']) ?></td></tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php
+    }
+
+
+    private static function seriesSummary(string $label, array $config, bool $proposed = false): void
+    {
+        $number = (int) ($config['next_number'] ?? $config['start_number']);
+        $digits = (int) $config['digits'];
+        $preview = $number === 10 ** $digits ? 'Exhausted' : ReferenceFormatter::format($config['prefix'], $number, $digits);
+        ?>
+        <section class="cn-summary-tile<?= $proposed ? ' cn-proposed-series' : '' ?>">
+            <h2 class="h4 mb-2"><?= self::e($label) ?></h2>
+            <dl class="cn-series-definition mb-0">
+                <?php foreach ([
+                    'Series' => isset($config['active_series_id']) ? '#' . $config['active_series_id'] : null,
+                    'Custom prefix' => $config['prefix'] === '' ? 'Numeric only' : $config['prefix'],
+                    'Number width' => $digits, 'Initial sequence number' => $config['start_number'],
+                    'Numbering mode' => self::MODES[$config['numbering_mode']][0] ?? 'Unavailable',
+                    'Minimum native GLPI ID' => $config['numbering_mode'] === StorageSchema::ADVANCED ? $config['min_glpi_id'] : 'Not applicable',
+                    'Numbering' => $config['is_enabled'] ? 'Enabled' : 'Disabled',
+                    'Next reference preview' => $preview,
+                ] as $name => $value) : ?>
+                    <?php if ($value !== null) : ?><dt><?= self::e($name) ?></dt><dd><?= self::e($value) ?></dd><?php endif; ?>
+                <?php endforeach; ?>
+            </dl>
+        </section>
+        <?php
+    }
+
+    private static function seriesActions(string $type): void
+    {
+        ?>
+        <section class="card mt-3" aria-labelledby="cn-series-actions">
+            <div class="card-header"><h2 class="h3 mb-0" id="cn-series-actions">Numbering series actions</h2></div>
+            <div class="card-body cn-series-comparison">
+                <div class="cn-summary-tile">
+                    <h3 class="h4">Reset Numbering</h3>
+                    <p>Rebuild references for existing records in the selected type or all four types.</p>
+                    <a class="btn btn-outline-secondary cn-series-action align-self-start" href="<?= self::e(AdminAccess::seriesUrl(['operation' => 'reset_numbering', 'type' => $type])) ?>">Reset Numbering</a>
+                </div>
+                <div class="cn-summary-tile">
+                    <h3 class="h4">Start New Series</h3>
+                    <p>Retire the current series and use a distinct prefix for a new period or convention.</p>
+                    <a class="btn btn-outline-secondary cn-series-action align-self-start" href="<?= self::e(AdminAccess::seriesUrl(['operation' => 'start_new_series', 'type' => $type])) ?>">Start New Series</a>
+                </div>
+            </div>
+        </section>
+        <?php
+    }
+
 
     private static function selector(string $selected, string $tab, array $configs, bool $showColumnLabels): void
     {
@@ -133,7 +413,9 @@ final class AdminPage
         <?php
     }
 
-    private static function configuration(string $type, ?array $config, array $stats, array $draft, bool $canReadOperations): void
+    private static function configuration(
+        string $type, ?array $config, array $stats, array $draft, bool $canReadOperations, bool $canManageSeries
+    ): void
     {
         [$label, $icon] = self::TYPES[$type];
         $available = $stats['status'] === 'available';
@@ -189,7 +471,10 @@ final class AdminPage
                         <div class="alert alert-warning" role="status">Series data is unavailable. Configuration is read-only until the series can be verified.</div>
                     <?php elseif ($locked) : ?>
                         <div class="alert alert-info" role="status">
-                            Series settings are locked. You can still change enablement. Starting a new series is planned for M4.
+                            Series settings are locked. You can still change enablement.
+                            <?php if ($canManageSeries) : ?>
+                                <a class="alert-link" href="#cn-series-actions">Go to series actions</a>
+                            <?php endif; ?>
                             <?php if ($canReadOperations) : ?>
                                 <a class="alert-link" href="<?= self::e(AdminAccess::url(['tab' => 'operations', 'type' => $type])) ?>">View series in Operations</a>
                             <?php endif; ?>
@@ -419,7 +704,7 @@ final class AdminPage
             <div class="card-body">
                 <p>Review active and retired series, current numbering capacity, and recorded historical job progress for the selected record type.</p>
                 <div class="alert alert-info">
-                    <strong>Read-only in M3.</strong> Starting a new series is planned for M4. Historical numbering preview and execution are planned for M5.
+                    Use Configuration for numbering series changes. Historical numbering preview and execution are planned for M5.
                 </div>
                 <div class="cn-config-grid">
                     <div>
@@ -427,11 +712,13 @@ final class AdminPage
                         <?php if ($series === []) : ?><p>No series are recorded for this type.</p><?php else : ?>
                             <div class="table-responsive" tabindex="0" role="region" aria-label="Series history">
                                 <table class="table table-vcenter">
-                                    <thead><tr><th scope="col">Series</th><th scope="col">Prefix</th><th scope="col">Mode</th><th scope="col">Status</th></tr></thead>
+                                    <thead><tr><th scope="col">Series</th><th scope="col">Prefix</th><th scope="col">Mode</th><th scope="col">Status</th><th scope="col">Retired on</th><th scope="col">Counter at retirement</th></tr></thead>
                                     <tbody><?php foreach ($series as $row) : ?>
                                         <tr><td>#<?= self::e($row['id']) ?></td><td><?= self::e($row['prefix'] === '' ? 'Numeric only' : $row['prefix']) ?></td>
                                             <td><?= self::e(self::MODES[$row['mode']][0] ?? 'Unavailable') ?></td>
-                                            <td><?= $row['retired_at'] === null ? 'Active' : 'Retired' ?></td></tr>
+                                            <td><?= $row['retired_at'] === null ? 'Active' : 'Retired' ?></td>
+                                            <td><?= self::e($row['retired_at'] === null ? '—' : Html::convDate($row['retired_at'])) ?></td>
+                                            <td><?= self::e($row['retired_next_number'] === null ? '—' : self::formatCount((string) $row['retired_next_number'])) ?></td></tr>
                                     <?php endforeach; ?></tbody>
                                 </table>
                             </div>
@@ -461,6 +748,10 @@ final class AdminPage
 
     private static function audit(DBmysql $db, array $query): void
     {
+        if (isset($query['reset_audit'])) {
+            self::resetAudit($db, $query['reset_audit'], $query['after_mapping'] ?? '0');
+            return;
+        }
         // GLPI applies an eligible user's timezone to the PHP and database sessions.
         $zone = new DateTimeZone(date_default_timezone_get());
         $fields = [
@@ -552,6 +843,11 @@ final class AdminPage
                                                 <dd><?= self::e(is_array($event[$key]) ? json_encode($event[$key], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) : ($event[$key] ?? '—')) ?></dd>
                                             <?php endforeach; ?>
                                         </dl>
+                                        <?php if ($event['action'] === 'reset_numbering' && $event['outcome'] === 'success'
+                                            && is_array($event['value_after'])
+                                            && array_intersect(array_keys($event['value_after']), StorageSchema::TYPES) !== []) : ?>
+                                            <a href="<?= self::e(AdminAccess::url(['tab' => 'audit', 'reset_audit' => $event['id']])) ?>">Reference mappings</a>
+                                        <?php endif; ?>
                                     </details></td>
                                 </tr>
                             <?php endforeach; ?></tbody>
@@ -566,6 +862,39 @@ final class AdminPage
                         <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::url(['tab' => 'audit', 'before' => end($events)['id']] + $filters)) ?>">Older results</a>
                     <?php endif; ?>
                 </nav>
+            </div>
+        </section>
+        <?php
+    }
+
+    private static function resetAudit(DBmysql $db, mixed $event, mixed $after): void
+    {
+        $id = filter_var($event, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $cursor = filter_var($after, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($id === false || $cursor === false) {
+            throw new \InvalidArgumentException('Invalid mapping page.');
+        }
+        $rows = iterator_to_array($db->request([
+            'FROM' => StorageSchema::RESET_MAPPINGS,
+            'WHERE' => ['audit_id' => $id, 'id' => ['>', $cursor]], 'ORDER' => ['id'], 'LIMIT' => 101,
+        ]), false);
+        $shown = array_slice($rows, 0, 100);
+        ?>
+        <section class="card" aria-labelledby="cn-reset-audit">
+            <div class="card-header"><h2 class="h3 mb-0" id="cn-reset-audit">Reset Numbering reference mappings</h2></div>
+            <div class="card-body">
+                <p>Audit event #<?= self::e($id) ?></p>
+                <?php if ($shown === []) : ?>
+                    <p>No mappings on this page.</p>
+                <?php else : ?>
+                    <?php self::referenceMappings($shown); ?>
+                <?php endif; ?>
+                <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::url(['tab' => 'audit'])) ?>">Return to Audit Logs</a>
+                <?php if (count($rows) > 100) : ?>
+                    <a class="btn btn-outline-secondary" href="<?= self::e(AdminAccess::url([
+                        'tab' => 'audit', 'reset_audit' => $id, 'after_mapping' => end($shown)['id'],
+                    ])) ?>">Next mappings</a>
+                <?php endif; ?>
             </div>
         </section>
         <?php

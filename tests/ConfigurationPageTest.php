@@ -153,7 +153,7 @@ namespace {
         public function request(array $query): ArrayIterator
         {
             $rows = match ($query['FROM']) {
-                'glpi_plugin_customnumbering_schema' => [['version' => 1, 'phase' => 'ready']],
+                'glpi_plugin_customnumbering_schema' => [['version' => \GlpiPlugin\Customnumbering\StorageSchema::VERSION, 'phase' => 'ready']],
                 'glpi_plugin_customnumbering_settings' => [['value' => Config::$labels[$query['WHERE']['name']] ?? null]],
                 'glpi_plugin_customnumbering_configs' => [
                     [

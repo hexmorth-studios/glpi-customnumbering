@@ -40,7 +40,7 @@ for name in "${tests[@]}"; do
   printf 'PASS: %s (exit 0)\n' "$name"
 done
 printf '\nQUICK PASS: %s/%s standalone scripts.\n' "${#tests[@]}" "${#tests[@]}"
-expected_package=$(git ls-files -- front public src hook.php setup.php CHANGELOG.md CONTRIBUTING.md LICENSE README.md SECURITY.md |
+expected_package=$(git ls-files -- front public src templates hook.php setup.php CHANGELOG.md CONTRIBUTING.md LICENSE README.md SECURITY.md |
   sed 's|^|customnumbering/|' | LC_ALL=C sort)
 archive_package=$(git archive --prefix=customnumbering/ HEAD |
   tar -tf - | sed '/\/$/d' | LC_ALL=C sort)

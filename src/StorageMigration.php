@@ -95,6 +95,25 @@ final class StorageMigration
             KEY `by_status` (`operation_id`, `status`),
             CHECK (`status` IN ('pending','assigned','skipped'))
             SQL,
+        'reset_mappings' => <<<'SQL'
+            `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `audit_id` BIGINT UNSIGNED NOT NULL,
+            `record_type` VARCHAR(20) NOT NULL,
+            `itemtype` VARCHAR(255) NOT NULL,
+            `items_id` BIGINT UNSIGNED NOT NULL,
+            `old_record_type` VARCHAR(20) DEFAULT NULL,
+            `old_series_id` BIGINT UNSIGNED DEFAULT NULL,
+            `old_sequence_number` BIGINT UNSIGNED DEFAULT NULL,
+            `old_reference` VARCHAR(191) DEFAULT NULL,
+            `old_date_creation` TIMESTAMP NULL DEFAULT NULL,
+            `old_date_mod` TIMESTAMP NULL DEFAULT NULL,
+            `new_series_id` BIGINT UNSIGNED NOT NULL,
+            `new_sequence_number` BIGINT UNSIGNED NOT NULL,
+            `new_reference` VARCHAR(191) NOT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uniq_mapping` (`audit_id`, `itemtype`, `items_id`),
+            KEY `by_audit` (`audit_id`, `id`)
+            SQL,
         'audit' => <<<'SQL'
             `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             `date_creation` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -186,7 +205,7 @@ final class StorageMigration
         if (count($states) > 1 || (string) $state['id'] !== '1'
             || !in_array($state['origin'], ['fresh', 'beta'], true)
             || !(($version === '0' && in_array($phase, ['legacy', 'ddl'], true))
-                || ($version === (string) $thisVersion && $phase === 'ready'))) {
+                || (in_array($version, ['1', (string) $thisVersion], true) && $phase === 'ready'))) {
             throw new RuntimeException('Unsupported Custom Numbering migration checkpoint.');
         }
 
@@ -206,7 +225,9 @@ final class StorageMigration
         }
 
         foreach (array_slice(array_keys(self::TABLES), 1) as $suffix) {
-            self::createTable($db, $suffix, $phase !== 'ready');
+            if ($suffix !== 'reset_mappings') {
+                self::createTable($db, $suffix, $phase !== 'ready');
+            }
         }
 
         foreach (self::COLUMNS as $table => $fields) {
@@ -228,8 +249,20 @@ final class StorageMigration
         }
         self::assertIndex($db, $refs, 'by_series_type', ['series_id', 'record_type'], false);
 
+        // Publish version 2 only after the additive table is present and validated.
+        // An interrupted install at version 1 can safely validate the same empty table on retry.
+        self::createTable($db, 'reset_mappings', $version !== (string) $thisVersion);
+        if ($version !== (string) $thisVersion && $db->request([
+            'FROM' => StorageSchema::RESET_MAPPINGS, 'LIMIT' => 1,
+        ])->current() !== null) {
+            throw new RuntimeException('Unexpected reset history before the version 2 checkpoint.');
+        }
+
         if ($phase === 'ready') {
             self::validatePointers($db);
+            if ($version !== (string) $thisVersion) {
+                self::written($db->update(StorageSchema::TABLE, ['version' => $thisVersion], ['id' => 1]));
+            }
             return true;
         }
 

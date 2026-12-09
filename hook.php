@@ -642,3 +642,39 @@ function plugin_customnumbering_getAddSearchOptionsNew(
         ],
     ];
 }
+
+
+/**
+ * Order the native reference search option before GLPI selects a result page.
+ */
+function plugin_customnumbering_addOrderBy($itemtype, $id, $order): string
+{
+    if ((int) $id !== 950001 || !in_array($itemtype, ['Ticket', 'Change', 'Problem'], true)) {
+        return '';
+    }
+
+    $direction = $order === 'DESC' ? 'DESC' : 'ASC';
+    $reference = "`ITEM_{$itemtype}_950001`";
+
+    // Unnumbered records stay together at the end, ordered by native ID.
+    return "$reference IS NULL ASC, $reference $direction, `id` ASC";
+}
+
+/**
+ * Keep the native numeric fallback even when only the reference column is displayed.
+ */
+function plugin_customnumbering_giveItem($itemtype, $id, array $data, $column): string
+{
+    if ((int) $id !== 950001 || !in_array($itemtype, ['Ticket', 'Change', 'Problem'], true)
+        || $column !== "{$itemtype}_950001" || Search::$output_type !== Search::HTML_OUTPUT) {
+        return '';
+    }
+
+    $reference = $data[$column][0]['name'] ?? '';
+    $nativeId = (string) ($data['id'] ?? '');
+    if (\GlpiPlugin\Customnumbering\ReferenceListState::wasRemoved($itemtype)) {
+        // GLPI can still supply a criterion column after its display preference is removed.
+        return '<span class="cn-reference-preference-removed">' . htmlescape($reference ?: $nativeId) . '</span>';
+    }
+    return $reference === '' && preg_match('/\A[1-9][0-9]*\z/', $nativeId) === 1 ? $nativeId : '';
+}

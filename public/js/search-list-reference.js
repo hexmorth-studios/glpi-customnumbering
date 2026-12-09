@@ -1,97 +1,61 @@
 /*
- * Present references in GLPI's native ID column when the plugin reference
- * search option is present. Keep both search options and native ID sorting.
+ * Put GLPI's sortable reference column in the native ID column's position.
+ * GLPI controls the search criteria, result order and pagination.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 (() => {
     'use strict';
 
-    const pages = [
-        ['/front/ticket.php', '/front/ticket.form.php'],
-        ['/front/change.php', '/front/change.form.php'],
-        ['/front/problem.php', '/front/problem.form.php']
-    ];
-    const page = pages.find(([path]) => location.pathname.endsWith(path));
-    if (!page) {
+    const pages = ['/front/ticket.php', '/front/change.php', '/front/problem.php'];
+    if (!pages.some(path => location.pathname.endsWith(path))) {
         return;
     }
 
-    const detailPath = page[1];
-    const idSelector = 'td[data-searchopt-content-id="2"]';
-    const referenceSelector = 'td[data-searchopt-content-id="950001"]';
-    const nativeIds = new WeakMap();
-    const nativeIdPattern = /^[1-9][0-9]*$/;
+    const normalizedHeaders = new WeakSet();
+    const referenceCell = 'td[data-searchopt-content-id="950001"]';
+    const idCell = 'td[data-searchopt-content-id="2"]';
 
-    function displayedId(cell) {
-        const span = cell?.querySelector('span.text-nowrap');
-        const text = span?.firstChild;
-        return text?.nodeType === Node.TEXT_NODE && text === span.lastChild ? text : null;
-    }
-
-    function linkedId(row) {
-        const link = row.querySelector('td[data-searchopt-content-id="1"] a[href]');
-        if (!link) {
-            return '';
+    function moveToIdPosition(reference, nativeId) {
+        if (nativeId && !nativeId.hidden) {
+            // Move the original node so GLPI keeps the reference option and sort indicator.
+            nativeId.before(reference);
+            nativeId.hidden = true;
         }
-
-        const url = new URL(link.href, document.baseURI);
-        return url.origin === location.origin && url.pathname.endsWith(detailPath)
-            ? url.searchParams.get('id') ?? ''
-            : '';
-    }
-
-    function headerText(header) {
-        return [...header.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.data.trim());
     }
 
     function applyToTable(table) {
         const referenceHeader = table.querySelector('thead th[data-searchopt-id="950001"]');
-        if (!referenceHeader) {
+        const nativeHeader = table.querySelector('thead th[data-searchopt-id="2"]');
+        if (!referenceHeader || table.querySelector('.cn-reference-preference-removed')) {
+            if (referenceHeader) {
+                referenceHeader.hidden = true;
+                table.querySelectorAll(referenceCell).forEach(cell => { cell.hidden = true; });
+            }
+
+            // The modal refresh can keep the old sort in the live GLPI table instance.
+            // Synchronize it with the server's replacement before another AJAX request.
+            const view = window.jQuery?.(table.closest('.ajax-container')).data('js_class')?.getView();
+            if (view?.sort_state?.sort.some(id => String(id) === '950001')) {
+                view.setSortStateFromColumns();
+            }
             return;
         }
 
-        const idHeader = table.querySelector('thead th[data-searchopt-id="2"]');
-        const idLabel = idHeader && headerText(idHeader);
-        // GLPI prepends its translated plugin group to the configured label.
-        const referenceLabel = headerText(referenceHeader)?.data.trim().split(' - ').slice(1).join(' - ');
-        const rows = [];
-
-        for (const cell of table.querySelectorAll(referenceSelector)) {
-            const row = cell.closest('tr');
-            const idText = displayedId(row.querySelector(idSelector));
-            const id = (idText && (nativeIds.get(idText) ?? idText.data.trim())) || linkedId(row);
-            const reference = cell.querySelector('.cn-native-id-fallback') ? '' : cell.textContent.trim();
-            rows.push({ cell, idText, id, reference });
+        if (!normalizedHeaders.has(referenceHeader)) {
+            const label = [...referenceHeader.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.data.trim());
+            const groupSeparator = label?.data.indexOf(' - ') ?? -1;
+            if (groupSeparator !== -1) {
+                label.data = label.data.slice(groupSeparator + 3).trim() + ' ';
+            }
+            normalizedHeaders.add(referenceHeader);
         }
 
-        if (idLabel && referenceLabel && rows.length && rows.every(
-            ({ idText, id }) => idText && nativeIdPattern.test(id)
-        )) {
-            for (const { cell, idText, id, reference } of rows) {
-                nativeIds.set(idText, id);
-                const display = reference || id;
-                if (idText.data !== display) {
-                    idText.data = display;
-                }
-                cell.hidden = true;
-            }
-            if (idLabel.data.trim() !== referenceLabel) {
-                idLabel.data = referenceLabel + ' ';
-                idHeader.title = 'Sort by native GLPI ID';
-            }
-            referenceHeader.hidden = true;
+        if (!table.querySelector(referenceCell)) {
             return;
         }
-
-        // Preserve an independently displayed reference column when the ID
-        // column is absent. Derive its numeric fallback from the native link.
-        for (const { cell, id, reference } of rows) {
-            if (!reference && nativeIdPattern.test(id) && !cell.querySelector('.cn-native-id-fallback')) {
-                const fallback = document.createElement('span');
-                fallback.className = 'cn-native-id-fallback';
-                fallback.textContent = id;
-                cell.replaceChildren(fallback);
-            }
+        moveToIdPosition(referenceHeader, nativeHeader);
+        for (const reference of table.querySelectorAll(referenceCell)) {
+            moveToIdPosition(reference, reference.closest('tr').querySelector(idCell));
         }
     }
 

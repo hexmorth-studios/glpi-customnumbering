@@ -247,9 +247,9 @@ def main():
     check('8100' in page and 'Running' in page and 'Committed through' in page, 'Authorized operations view shows persisted job progress')
     check(all(text in page for text in ('Active series status', 'Reserved', 'Recorded skips', 'Unclassified consumption')),
           'Operations retains additional active-series statistics alongside per-job progress')
-    check('Read-only in M3' in page and 'planned for M4' in page and 'planned for M5' in page
+    check('Use Configuration for numbering series changes' in page and 'planned for M5' in page
           and 'type="submit"' not in page.split('id="cn-admin"')[1],
-          'Operations explains its read-only purpose and milestone gates without action controls')
+          'Operations explains its read-only purpose and series and historical guidance without action controls')
     _, _, page = admin.request(url(type='request'))
     check(all(text in page for text in ('References issued', 'Next sequence number', 'Total capacity', 'Remaining', 'V3R-000011'))
           and all(text not in page for text in ('Recorded skips', 'Unclassified consumption', '<dt>Reserved</dt>')),

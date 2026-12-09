@@ -15,7 +15,7 @@ Implementing the approved mock-up is mandatory for v1.0. The concept establishes
 | Tab | Purpose |
 |---|---|
 | Configuration | Select a record type and view or edit its numbering settings. Manage the existing reference column labels independently of its sequence. |
-| Operations | Preview and manage historical jobs, review current and retired series, and start a new series where authorised. |
+| Operations | Review current and retired series and recorded job history. Historical job controls follow their approved milestone. |
 | Audit Logs | Read and filter the paginated administrative history under the audit-view permission. |
 
 Use GLPI’s page shell, breadcrumbs, and tab pattern. Apply rights to tab visibility, controls, and the server requests behind them. If a permitted route is unavailable because the feature is gated, communicate that state without suggesting a write is possible. Direct requests without rights use the native denial state without revealing protected data. [GLPI tab API](https://glpi-developer-documentation.readthedocs.io/en/latest/plugins/tutorial.html#defining-tabs)
@@ -31,7 +31,7 @@ Present **Incident**, **Request**, **Change**, and **Problem** in that order. Pa
 - Place the selected record-type heading, status, and **Enable numbering** switch together. Keep the switch independently editable for authorised administrators, including when a series is locked or exhausted.
 - Group **Numbering mode**, **Custom prefix**, **Number width**, **Initial sequence number**, and **Minimum native GLPI ID** with their labels and help. Keep the minimum visible for every record type and mode. It is editable in Advanced mode while the series is unlocked. Explain that the initial sequence is the first custom number and that the native ID threshold is inclusive.
 - Put the **Current series** and **Live reference preview** next to the form. Label a preview derived from editable fields as a draft. Keep the saved series and live counter in a separate summary. A disabled type may show a valid format preview, with its disabled status visible so the example carries no promise of allocation.
-- Keep the protected fields editable before the active series issues or reserves its first reference. A preview leaves them editable. Once locked, show the current values as read-only, explain the lock, and point authorised administrators to **Start new series**. Keep the enablement status and the lock status separate.
+- Keep the protected fields editable before the active series issues or reserves its first reference. A preview leaves them editable. Once locked, show the current values as read-only, explain the lock, and show the **Reset Numbering** and **Start New Series** actions beneath the existing configuration area for authorised administrators. Keep the enablement status and the lock status separate.
 - Keep the Ticket, Change, and Problem column labels in their own configuration group. Explain that the Ticket label applies to Incident and Request and that label changes affect reference presentation.
 - Use server validation for saves. Provide a clear error summary and field guidance. Preserve and safely escape editable values after rejection, including the applicable enable switch and column labels, following CN-BUG-002. Keep protected values sourced from the saved series. A corrected submission follows the existing successful save and redirect behaviour.
 
@@ -72,7 +72,7 @@ Use native semantic styles with readable text alongside any icon or colour. A ty
 
 ## Operations tab
 
-Show current and retired series and a history of authorised jobs for the selected type. Offer historical preview and execution, pause, resume, cancellation, and **Start new series** according to the actor’s rights, the current state, and the approved milestones. Until an operation is delivered and enabled, the tab shows its available information without an actionable placeholder. Use the [storage and operation rules](../development/ARCHITECTURE.md) for state transitions and recovery.
+Show current and retired series and a history of authorised jobs for the selected type. Offer historical preview and execution, pause, resume, and cancellation according to the actor’s rights, the current state, and the approved milestones. Series actions are on Configuration. Until an operation is delivered and enabled, the tab shows its available information without an actionable placeholder. Use the [storage and operation rules](../development/ARCHITECTURE.md) for state transitions and recovery.
 
 ### Historical numbering
 
@@ -82,9 +82,11 @@ Show current and retired series and a history of authorised jobs for the selecte
 4. Show successful reservation before processing begins. Explain that eligible live records continue to receive references above the reserved range while the type is enabled.
 5. Display status, confirmed scope, committed assignments, skipped records, audited gaps, and safe failure information. Derive progress from committed backend data. Show pause, resume, and cancellation only when the current state and rights permit them. Explain that partial work and audited gaps survive cancellation and that resuming uses the existing reservation. An empty job list, loading, failure, and denied access have distinct states.
 
-### Start new series
+### Reset Numbering and Start New Series
 
-Show the selected type, current active series and its configuration, and the proposed series side by side or in clearly labelled stacked panels. Include the proposed prefix, width, initial sequence number, and eligibility mode and threshold where applicable. Show collision or invalid-field feedback next to the proposal. Require a reason and explicit acknowledgement that issued references remain unchanged and the operation is audited. A distinct numbering namespace and verified GLPI-native step-up are prerequisites for confirmation.
+Reset Numbering presents a choice between the selected record type and all four types. Give every affected type its own prefix, width and initial sequence controls. Review displays counts, first and last proposed references, the next available reference, remaining capacity, and paged old-to-new mappings. State that previous references can change and external copies will retain their old values. Require an explicit acknowledgement and reason.
+
+Start New Series continues to compare the current and proposed settings and next reference. It preserves issued references, retires the previous series, and requires a distinct prefix. Both actions use native GLPI password confirmation.
 
 The password input in the concept represents step-up only. Hand off to GLPI’s verified flow, then return to the same confirmed operation. The plugin collects the reason and acknowledgement as operation metadata. GLPI owns password collection and verification. Use the [security model](../development/SECURITY_MODEL.md) for replay, session, and permission checks. Present unsupported or cancelled step-up as a safe outcome without applying the proposal. [GLPI native reauthentication](https://glpi-developer-documentation.readthedocs.io/en/latest/devapi/reauthentication.html)
 
@@ -126,6 +128,6 @@ Use consistent, safely escaped custom reference text in Incident, Request, Chang
 | M1 | Verify native rights, step-up, tabs, and component capabilities and record limitations. |
 | M2 | Provide accurate series, operation, and audit data while preserving beta configuration, counters, and references. |
 | M3 | Deliver native tabs, selector, configuration layout and mode controls, live preview and statistics, lock and exhaustion indicators, Audit Logs, and the visual and reference presentation backlog. |
-| M4 | Deliver Start new series, before-and-after review, native confirmation, and current and retired series information. |
+| M4 | Deliver Reset Numbering and Start New Series, before-and-after review, native confirmation, and current and retired series information. |
 | M5 | Deliver the historical preview, confirmation, progress, pause, resume, cancellation, skipped records, and audited gaps. |
 | M6 | Complete owner browser, visual, accessibility, permission, theme, compatibility, and regression verification. |

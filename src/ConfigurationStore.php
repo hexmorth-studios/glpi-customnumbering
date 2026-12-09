@@ -46,14 +46,7 @@ final class ConfigurationStore
 
         $type = $config['record_type'];
 
-        self::assertNoActiveTransaction($db);
-        // Serialize settings changes across all record types.
-        self::acquireTypeLock($db, 'global');
-
-        try {
-            $db->beginTransaction();
-
-            try {
+        self::withNamespaceTransaction($db, static function () use ($db, $type, $config, $mode, $actor): void {
             // Lock existing rows to serialize updates.
             $oldSequence = self::lockRow(
                 $db,
@@ -67,17 +60,26 @@ final class ConfigurationStore
                 $type
             );
 
-            $hasReferences = $db->request([
-                'FROM' => self::REFERENCE_TABLE,
-                'WHERE' => ['record_type' => $type],
-                'LIMIT' => 1,
-            ])->current() !== null;
-
             $seriesId = $oldConfig['active_series_id'] ?? null;
-            if ($oldConfig !== null && array_key_exists('active_series_id', $oldConfig)) {
-                if ($seriesId === null) {
-                    throw new RuntimeException('Numbering series is unavailable.');
+            if ($oldConfig !== null && array_key_exists('active_series_id', $oldConfig) && $seriesId === null) {
+                throw new RuntimeException('Numbering series is unavailable.');
+            }
+            $referenceScope = $seriesId === null ? ['record_type' => $type] : [
+                'OR' => [
+                    ['series_id' => $seriesId],
+                    ['series_id' => null, 'record_type' => $type],
+                ],
+            ];
+            if ($seriesId !== null) {
+                $series = $db->request(['FROM' => StorageSchema::SERIES, 'WHERE' => ['id' => $seriesId]])->current();
+                if (($series['inaugural_type'] ?? null) === null) {
+                    $referenceScope = ['series_id' => $seriesId];
                 }
+            }
+            $hasReferences = $db->request([
+                'FROM' => self::REFERENCE_TABLE, 'WHERE' => $referenceScope, 'LIMIT' => 1,
+            ])->current() !== null;
+            if ($seriesId !== null) {
                 $hasReferences = $hasReferences || $db->request([
                     'FROM' => StorageSchema::OPERATIONS,
                     'WHERE' => ['series_id' => $seriesId, 'NOT' => ['confirmed_at' => null]],
@@ -104,18 +106,7 @@ final class ConfigurationStore
                 $hasReferences
             );
 
-            // Check cross-type conflicts while holding the
-            // global configuration lock.
-            if ($config['is_enabled'] === 1) {
-                ConfigurationConflictPolicy::assertCompatible(
-                    $config,
-                    $db->request([
-                        'FROM' => self::CONFIG_TABLE,
-                    ])
-                );
-            }
-
-            // Reject unsafe counter changes.
+            // Resolve the counter before checking which references the saved configuration could issue.
             $next = CounterPolicy::resolveNext(
                 $oldConfig,
                 $oldSequence,
@@ -123,6 +114,27 @@ final class ConfigurationStore
                 $config['start_number'],
                 $config['digits']
             );
+
+            if ($seriesId === null) {
+                if ($config['is_enabled'] === 1) {
+                    ConfigurationConflictPolicy::assertCompatible($config, $db->request([
+                        'FROM' => self::CONFIG_TABLE,
+                    ]));
+                }
+            } else {
+                $namespaceChanged = (string) $config['prefix'] !== (string) $oldConfig['prefix']
+                    || (int) $config['digits'] !== (int) $oldConfig['digits']
+                    || (int) $config['start_number'] !== (int) $oldConfig['start_number'];
+                $enabling = $config['is_enabled'] === 1 && !(bool) $oldConfig['is_enabled'];
+                if ($namespaceChanged || ($enabling && $next < 10 ** $config['digits'])) {
+                    require_once __DIR__ . '/SeriesNamespace.php';
+                    $range = $config;
+                    if (!$namespaceChanged) {
+                        $range['start_number'] = $next;
+                    }
+                    SeriesNamespace::assertAvailable($db, $range, $oldConfig, $namespaceChanged ? 'configuration' : 'enable', false);
+                }
+            }
 
             if ($oldConfig === null) {
                 require_once __DIR__ . '/StorageSchema.php';
@@ -202,7 +214,21 @@ final class ConfigurationStore
                 }
             }
 
-            $db->commit();
+        });
+    }
+
+    public static function withNamespaceTransaction(DBmysql $db, callable $write, bool $repeatableRead = false): void
+    {
+        self::assertNoActiveTransaction($db);
+        self::acquireTypeLock($db, 'global');
+        try {
+            if ($repeatableRead) {
+                $db->doQuery('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            }
+            $db->beginTransaction();
+            try {
+                $write();
+                $db->commit();
             } catch (Throwable $e) {
                 $db->rollBack();
                 throw $e;
@@ -211,7 +237,6 @@ final class ConfigurationStore
             self::releaseTypeLock($db, 'global');
         }
     }
-
 
     /**
      * Reject saves inside an existing transaction.
@@ -337,7 +362,7 @@ final class ConfigurationStore
     /**
      * Read and lock an existing row within a transaction.
      */
-    private static function lockRow(
+    public static function lockRow(
         DBmysql $db,
         string $table,
         string $type

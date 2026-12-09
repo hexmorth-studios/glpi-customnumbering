@@ -3,6 +3,7 @@
 /front -export-ignore
 /public -export-ignore
 /src -export-ignore
+/templates -export-ignore
 /hook.php -export-ignore
 /setup.php -export-ignore
 /CHANGELOG.md -export-ignore
