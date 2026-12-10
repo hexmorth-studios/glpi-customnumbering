@@ -211,12 +211,59 @@ confirmed remain subject to final verification.
 
 | ID | Milestone | Scenario | Expected behaviour | Verification | Required evidence | Status |
 |---|---|---|---|---|---|---|
-| UI-AC-29 | M5 | Scope and preview | The sealed preview shows the type, native ID range, scope, eligible and already-numbered counts, assignments, first/last reference, capacity, and warnings. It handles empty or insufficient-capacity results without assigning references. | Database-backed, automated, owner browser | Counts and proposed range reconciled to fixtures, including the migrated beta allowance and unchanged counters before confirmation. | NOT TESTED |
-| UI-AC-30 | M5 | Confirm or reject preview | Explicit confirmation and a reason precede verified step-up and reservation. Cancellation, stale proposals, unsupported step-up, and lost rights safely stop the operation. | Security, database-backed, owner browser | Confirmed and rejected intent results, correct UI messaging, and absence of writes for rejected operations. | NOT TESTED |
-| UI-AC-31 | M5 | Reserved range and live numbering | Show remaining capacity and the reserved range after confirmation. Explain that live issuance continues above the reservation while enabled. Use verified values throughout. | Database-backed, owner browser | Confirmed operation display and observed concurrent live and historical references. | NOT TESTED |
-| UI-AC-32 | M5 | Progress and completion | Pending, Running, and Completed states show committed assignments, skipped records, and audited gaps with clear text and accurate progress. | Database-backed, visual, accessibility | State captures and event counts matched to committed rows, plus announcement checks. | NOT TESTED |
-| UI-AC-33 | M5 | Pause, resume, and cancellation | The allowed controls reflect current rights and status. Pausing or disabling stops new batches, resuming uses the saved reservation, and cancelling preserves issued numbers and reports gaps. | Database-backed, owner browser, security | State transitions, permission checks, and before-and-after reservations and issued references. | NOT TESTED |
-| UI-AC-34 | M5 | Failure and unavailable operations | Failed jobs show safe reasons, completed work, and authorised recovery options. Empty, loading, and denied states offer accurate feedback. Retry does not duplicate references. | Automated, database-backed, owner browser | Failed and resumed fixture evidence, user-visible outcomes, and duplicate checks. | NOT TESTED |
+| UI-AC-29 | M5 | Scope and preview | The sealed preview shows the type, native ID range, scope, eligible and already-numbered counts, assignments, first/last reference, capacity, and warnings. It handles empty or insufficient-capacity results without assigning references. | Database-backed, automated, owner browser | Counts and proposed range reconciled to fixtures, including the migrated beta allowance and unchanged counters before confirmation. | Automated PASS for read-only counts, cutoff, exclusions, capacity, and migrated beta allowance. Owner browser pending. |
+| UI-AC-30 | M5 | Confirm or reject preview | Explicit confirmation and a reason precede verified step-up and reservation. Cancellation, stale proposals, unsupported step-up, and lost rights safely stop the operation. | Security, database-backed, owner browser | Confirmed and rejected intent results, correct UI messaging, and absence of writes for rejected operations. | Automated PASS for native step-up, cancellation, invalid password, expired/stale preview, replay, and permission denial. Owner browser pending. |
+| UI-AC-31 | M5 | Reserved range and live numbering | Show remaining capacity and the reserved range after confirmation. Explain that live issuance continues above the reservation while enabled. Use verified values throughout. | Database-backed, owner browser | Confirmed operation display and observed concurrent live and historical references. | Automated PASS for a contiguous reservation, remaining capacity, and concurrent live allocation above the range. Owner browser pending. |
+| UI-AC-32 | M5 | Progress and completion | Pending, Running, and Completed states show committed assignments, skipped records, and audited gaps with clear text and accurate progress. | Database-backed, visual, accessibility | State captures and event counts matched to committed rows, plus announcement checks. | Automated PASS for pending, running, completed and skipped counts, with database and audit reconciliation. Chromium verified the progress control is accessible. Owner browser pending. |
+| UI-AC-33 | M5 | Pause, resume, and cancellation | The allowed controls reflect current rights and status. Pausing or disabling stops new batches, resuming uses the saved reservation, and cancelling preserves issued numbers and reports gaps. | Database-backed, owner browser, security | State transitions, permission checks, and before-and-after reservations and issued references. | Automated PASS for pause, explicit resume, disablement, grant revocation, and cancellation without reservation reuse. Owner browser pending. |
+| UI-AC-34 | M5 | Failure and unavailable operations | Failed jobs show safe reasons, completed work, and authorised recovery options. Empty, loading, and denied states offer accurate feedback. Retry does not duplicate references. | Automated, database-backed, owner browser | Failed and resumed fixture evidence, user-visible outcomes, and duplicate checks. | Automated PASS for empty and denied previews, interrupted and failed batches, and idempotent recovery. Owner browser pending. |
+
+### M5 observed evidence
+
+The disposable copy passed 78 M5 HTTP and database assertions on GLPI 12.0.2, PHP 8.5.12, and MariaDB 11.8.9. The existing M4 checks passed with 113 lifecycle assertions, 25 sorting assertions, and native ID restoration in Tickets, Changes, and Problems. Chromium exercised the Historical Numbering preview, confirmation and Operations controls in native light and dark themes, including a 390 px viewport, keyboard navigation, and scoped axe checks. PHP syntax, the 10 standalone quick scripts, three additional GLPI runtime scripts, and package inventory checks passed.
+
+The existing isolated owner fixture runs active plugin version `1.0.0-dev.5` on schema version 2. The native `HistoricalNumbering` action is registered at 60 seconds in GLPI mode. Checksums match the tested runtime, and all four read-only previews and role restrictions were verified through the owner endpoint. Pre-existing native IDs, plugin configurations, counters, references, series, reservations, and audit history matched the snapshot. The access checks appended four expected denial events.
+
+### M5 owner browser checklist
+
+1. Open Custom Numbering → Operations and select Incident, Request, Change or Problem. Each type has two unnumbered records labelled `M5 owner fixture` for testing.
+2. Choose **Preview Historical Numbering** and review the active series, cutoff, exclusions, proposed range and next live reference. Lowering the cutoff below both sample IDs should show an empty preview. Return to Operations to confirm the preview left counters unchanged.
+3. Enter a reason, review the confirmation and acknowledge that unused numbers remain reserved. Complete the native GLPI password prompt. Open the new operation in Operations to review the reserved range and progress.
+4. Run `HistoricalNumbering` from Setup → Automatic actions if the fixture has yet to run it. Refresh Operations and compare assigned and skipped counts with the two sample records and Audit Logs.
+5. Use another type to try **Pause**, **Resume** or **Cancel operation** while its job is outstanding. A cancelled operation retains its reservation. Disabling live numbering pauses an outstanding job. Re-enable numbering and use **Resume** to continue with the same reservation.
+
+### M5 final owner acceptance
+
+On 10 December 2026, the owner completed and accepted
+M5 browser testing on the isolated owner fixture.
+
+Owner acceptance covered:
+
+- M5-T01: Historical Numbering interface and preview.
+- M5-T02: Incident historical assignment.
+- M5-T03: Request historical assignment.
+- M5-T04: Change historical assignment.
+- M5-T05: Problem historical assignment.
+- M5-T06: Pause and resume.
+- M5-T07: Cancellation without reservation reuse.
+- M5-T08: Continued live numbering.
+- M5-T09: Audit Logs and operation history.
+- M5-T10: Final visual and functional acceptance.
+- M5-T11: Unattended automatic processing in CLI mode.
+
+The existing container scheduler runs GLPI cron every
+60 seconds. Changing the HistoricalNumbering automatic
+action from GLPI mode to CLI mode enabled successful
+unattended processing, as confirmed by the owner.
+
+M5 owner acceptance: PASS — QUALIFIED.
+
+Existing automated evidence remains applicable.
+Unconfirmed individual browser scenarios, fresh-install
+automatic-action defaults, release-scale performance,
+compatibility and lifecycle verification remain subject
+to M6 verification.
+
 
 ## M6 — Final visual and functional verification
 

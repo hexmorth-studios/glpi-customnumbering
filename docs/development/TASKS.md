@@ -15,6 +15,8 @@ This register records approval and review status. A roadmap entry or an approved
 | M3-R1 — Owner visual feedback and regression remediation | Deployed to the isolated M3 fixture for owner retest | CN-M3-001, CN-M3-002, CN-M3-003, CN-M3-005, CN-M3-006 and CN-M3-007. See [M3 acceptance evidence](UI_ACCEPTANCE.md#m3--configuration-audit-and-main-ui). |
 | M4 — Reset Numbering and Start New Series | Owner accepted PASS — QUALIFIED | Owner authorised the revised scope from develop at a520d41. See [UI-AC-25 through UI-AC-28A](UI_ACCEPTANCE.md#m4--reset-numbering-and-start-new-series) for automated results and the owner checklist. |
 | M4-R1 — Atomic Reset Numbering | Deployed to the isolated owner fixture for browser testing | Selected and all-type reassignment in the existing M4 branch, with guarded fixture verification and isolated deployment authorised. [Acceptance](UI_ACCEPTANCE.md#m4--reset-numbering-and-start-new-series) |
-| M5–M6 | Planned | Authorise each milestone separately after its dependencies are verified. |
+| M4/G4 — Integration | Complete — Qualified | Integrated through [PR #12](https://github.com/hexmorth-studios/glpi-customnumbering/pull/12) at develop baseline 71762f2c121181582b0a192eb356837a4398b132. |
+| M5 — Historical Numbering | Owner accepted PASS — QUALIFIED | Owner authorised implementation from the verified M4 baseline, disposable-copy verification, and isolated fixture deployment. Automated checks passed on GLPI 12.0.2. [Evidence and owner checklist](UI_ACCEPTANCE.md#m5--historical-numbering) |
+| M6 | Planned | Separate owner authorisation required. |
 
 M3-R1 authorisation covers local implementation, verification, and deployment to the existing isolated M3 browser fixture. Commit, publication, deployment elsewhere, fixture disposal, and M4 require separate owner authorisation. See the [roadmap](ROADMAP.md) for milestone scope and acceptance.

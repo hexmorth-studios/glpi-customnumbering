@@ -20,6 +20,13 @@ function plugin_customnumbering_install(): bool
     require_once __DIR__ . '/src/AdminAccess.php';
     \GlpiPlugin\Customnumbering\AdminAccess::install($DB);
 
+    $worker = \GlpiPlugin\Customnumbering\HistoricalWorker::class;
+    $action = $worker::ACTION;
+    $task = new CronTask();
+    if (!$task->getFromDBbyName($worker, $action) && !CronTask::register($worker, $action, MINUTE_TIMESTAMP)) {
+        throw new RuntimeException('Unable to register the Historical Numbering automatic action.');
+    }
+
     return true;
 }
 

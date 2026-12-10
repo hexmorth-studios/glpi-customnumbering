@@ -64,6 +64,8 @@ final class SeriesPassword extends InPlaceReAuthStrategy
         $replay = $manager->getReplayData();
         return ($replay['action'] ?? null) === 'confirm'
             && SeriesIntent::matches($intent, $replay['intent'] ?? null, 'pending')
-            && AdminAccess::canManageSeries($DB) ? $intent : null;
+            && ($intent['binding']['action'] === HistoricalNumbering::KIND
+                ? AdminAccess::canRunHistorical($DB)
+                : AdminAccess::canManageSeries($DB)) ? $intent : null;
     }
 }

@@ -18,6 +18,7 @@ final class AdminAccess
 {
     public const OPERATIONS = 'plugin_customnumbering_operations';
     public const MANAGE_SERIES = 'plugin_customnumbering_series';
+    public const HISTORICAL = 'plugin_customnumbering_historical';
     public const AUDIT = 'plugin_customnumbering_audit';
 
     public static function url(array $query = []): string
@@ -86,6 +87,34 @@ final class AdminAccess
                 . " AND entities_id = 0 AND is_recursive = 1 LIMIT 1$locking")->fetch_row() !== null;
     }
 
+    public static function canRunHistorical(DBmysql $db, bool $lock = false): bool
+    {
+        $actor = (int) Session::getLoginUserID();
+        $profile = (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0);
+        return $actor > 0 && $profile > 0 && Session::getCurrentInterface() === 'central'
+            && !isset($_SESSION['impersonator_info']) && Session::haveRight(self::HISTORICAL, UPDATE)
+            && Session::haveRight(self::OPERATIONS, READ)
+            && self::historicalGrant($db, $actor, $profile, $lock);
+    }
+
+    public static function historicalGrant(DBmysql $db, int $actor, int $profile, bool $lock = false): bool
+    {
+        $historical = self::HISTORICAL;
+        $operations = self::OPERATIONS;
+        $suffix = $lock ? ' FOR UPDATE' : '';
+        $users = \User::getTable();
+        $profiles = Profile::getTable();
+        $rights = ProfileRight::getTable();
+        $assignments = Profile_User::getTable();
+        return $db->doQuery("SELECT u.id FROM $users u"
+            . " JOIN $assignments a ON a.users_id = u.id AND a.profiles_id = $profile"
+            . " AND a.entities_id = 0 AND a.is_recursive = 1"
+            . " JOIN $profiles p ON p.id = a.profiles_id AND p.interface = 'central'"
+            . " JOIN $rights h ON h.profiles_id = p.id AND h.name = '$historical' AND (h.rights & " . UPDATE . ') <> 0'
+            . " JOIN $rights o ON o.profiles_id = p.id AND o.name = '$operations' AND (o.rights & " . READ . ') <> 0'
+            . " WHERE u.id = $actor AND u.is_active = 1 AND u.is_deleted = 0 LIMIT 1$suffix")->fetch_row() !== null;
+    }
+
     public static function install(DBmysql $db): void
     {
         global $GLPI_CACHE;
@@ -93,12 +122,12 @@ final class AdminAccess
         $db->beginTransaction();
         try {
             foreach ($db->request(['SELECT' => ['id'], 'FROM' => Profile::getTable()]) as $row) {
-                $existing = ProfileRight::getProfileRights($row['id'], [self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES]);
-                foreach ([self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES] as $right) {
+                $existing = ProfileRight::getProfileRights($row['id'], [self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES, self::HISTORICAL]);
+                foreach ([self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES, self::HISTORICAL] as $right) {
                     if (!array_key_exists($right, $existing) && !$db->insert(ProfileRight::getTable(), [
                         'profiles_id' => $row['id'],
                         'name' => $right,
-                        'rights' => isset($administrators[$row['id']]) ? ($right === self::MANAGE_SERIES ? UPDATE : READ) : 0,
+                        'rights' => isset($administrators[$row['id']]) ? (in_array($right, [self::MANAGE_SERIES, self::HISTORICAL], true) ? UPDATE : READ) : 0,
                     ])) {
                         throw new \RuntimeException('Unable to register Custom Numbering profile rights.');
                     }

@@ -13,7 +13,7 @@ final class SeriesNamespace
 {
     public static function assertAvailable(
         DBmysql $db, array $proposal, array $current, string $action, bool $retire,
-        array $resetProposals = [], array $replacedReferences = []
+        array $resetProposals = [], array $replacedReferences = [], ?int $through = null
     ): void {
         $references = StorageSchema::REFERENCES;
         $column = $db->doQuery("SHOW FULL COLUMNS FROM `$references` WHERE Field = 'reference'")->fetch_assoc();
@@ -33,11 +33,13 @@ final class SeriesNamespace
         };
         $prefix = $literal($proposal['prefix']);
         $first = $literal(self::format($proposal, (int) $proposal['start_number']));
-        $last = $literal(self::format($proposal, self::maximum($proposal)));
+        $last = $literal(self::format($proposal, $through ?? self::maximum($proposal)));
         $limit = $replacedReferences === [] ? ' LIMIT 1' : '';
         foreach ($db->doQuery("SELECT id FROM `$references` WHERE reference BETWEEN $first AND $last$limit") as $issued) {
             if (!isset($replacedReferences[$issued['id']])) {
-                throw new InvalidArgumentException('The proposed range overlaps an issued reference outside the reset scope. Choose a different range or prefix.');
+                throw new InvalidArgumentException($through === null
+                    ? 'The proposed range overlaps an issued reference outside the reset scope. Choose a different range or prefix.'
+                    : 'The reservation overlaps an issued reference. Review the active numbering range.');
             }
         }
         foreach ($resetProposals as $otherType => $other) {

@@ -214,6 +214,10 @@ final class ConfigurationStore
                 }
             }
 
+            if ($seriesId !== null && (bool) $oldConfig['is_enabled'] && $config['is_enabled'] === 0) {
+                require_once __DIR__ . '/HistoricalWorker.php';
+                HistoricalWorker::pauseWhenDisabled($db, $type, $actor);
+            }
         });
     }
 
