@@ -6,14 +6,11 @@ declare(strict_types=1);
 
 namespace GlpiPlugin\Customnumbering;
 
-use Change;
 use DBmysql;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use InvalidArgumentException;
-use Problem;
 use RuntimeException;
 use Throwable;
-use Ticket;
 
 final class BulkReset
 {
@@ -69,7 +66,7 @@ final class BulkReset
 
                 // GLPI can hold a native row while invoking the creation hook. Take native locks
                 // first. Next-key locks on the primary index prevent insert and eligibility phantoms.
-                self::lockNativeRecords($db, array_keys($proposals));
+                NativeNumberingRecords::lockRange($db, array_keys($proposals));
                 foreach (StorageSchema::TYPES as $type) {
                     if (ConfigurationStore::lockRow($db, StorageSchema::SEQUENCES, $type) === null) {
                         throw new RuntimeException('A numbering sequence is unavailable.');
@@ -145,7 +142,7 @@ final class BulkReset
             $number = $proposal['start_number'];
             $lastNumber = 10 ** $proposal['digits'] - 1;
             $capacity = $lastNumber - $number + 1;
-            foreach (self::eligibleRecords($db, $type) as $row) {
+            foreach (NativeNumberingRecords::scan($db, $type) as $row) {
                 if ($number >= $lastNumber) {
                     throw new InvalidArgumentException(ucfirst($type)
                         . ' has insufficient capacity for existing records and the next new record.');
@@ -188,72 +185,6 @@ final class BulkReset
         hash_update($hash, serialize([$current, $stats]));
         return ['current' => $current, 'stats' => $stats, 'mappings' => $mappings, 'count' => $count,
             'old_ids' => $oldIds, 'digest' => hash_final($hash)];
-    }
-
-    private static function nativeType(string $type): array
-    {
-        return match ($type) {
-            'incident' => [Ticket::class, Ticket::INCIDENT_TYPE],
-            'request' => [Ticket::class, Ticket::DEMAND_TYPE],
-            'change' => [Change::class, null],
-            'problem' => [Problem::class, null],
-            default => throw new InvalidArgumentException('Invalid record type.'),
-        };
-    }
-
-    private static function lockNativeRecords(DBmysql $db, array $types): void
-    {
-        $tables = [];
-        foreach ($types as $type) {
-            [$class] = self::nativeType($type);
-            $tables[$class::getTable()] = true;
-        }
-        // A fixed order also applies when Incident and Request share the native Ticket table.
-        ksort($tables);
-        $limit = self::CHUNK;
-        foreach (array_keys($tables) as $table) {
-            $engine = $db->doQuery("SELECT ENGINE FROM information_schema.TABLES"
-                . " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$table'")->fetch_row()[0] ?? null;
-            if ($engine !== 'InnoDB') {
-                throw new RuntimeException('Native numbering eligibility cannot be locked on this storage engine.');
-            }
-            $last = 0;
-            do {
-                $rows = $db->doQuery("SELECT id FROM `$table` FORCE INDEX (PRIMARY)"
-                    . " WHERE id > $last ORDER BY id LIMIT $limit FOR UPDATE")->fetch_all(MYSQLI_ASSOC);
-                if ($rows !== []) {
-                    $last = (int) end($rows)['id'];
-                }
-            } while (count($rows) === $limit);
-        }
-    }
-
-    private static function eligibleRecords(DBmysql $db, string $type): iterable
-    {
-        [$class, $ticketType] = self::nativeType($type);
-        $table = $class::getTable();
-        $where = 'n.is_deleted = 0';
-        // GLPI stores ITIL templates separately. Honour the template flag where present.
-        if ($db->fieldExists($table, 'is_template')) {
-            $where .= ' AND n.is_template = 0';
-        }
-        if ($ticketType !== null) {
-            $where .= " AND n.type = $ticketType";
-        }
-        $references = StorageSchema::REFERENCES;
-        $last = 0;
-        $limit = self::CHUNK;
-        do {
-            $rows = $db->doQuery("SELECT n.id AS items_id, '$class' AS itemtype, r.id AS reference_id,"
-                . ' r.record_type AS old_record_type, r.series_id AS old_series_id, r.sequence_number AS old_sequence_number,'
-                . ' r.reference AS old_reference, r.date_creation AS old_date_creation, r.date_mod AS old_date_mod'
-                . " FROM `$table` n LEFT JOIN `$references` r ON r.itemtype = '$class' AND r.items_id = n.id"
-                . " WHERE n.id > $last AND $where ORDER BY n.id LIMIT $limit")->fetch_all(MYSQLI_ASSOC);
-            foreach ($rows as $row) {
-                $last = (int) $row['items_id'];
-                yield $row;
-            }
-        } while (count($rows) === $limit);
     }
 
     private static function format(array $proposal, int $number): string

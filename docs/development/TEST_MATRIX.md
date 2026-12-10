@@ -68,7 +68,13 @@ Use the [visual acceptance checklist](UI_ACCEPTANCE.md) for UI-specific criteria
 | Historical jobs | Compare preview and assigned ranges. Test all four types, continued live numbering, the migrated beta exception, stale plans, duplicates, pauses, retries, and cancellation. |
 | Interface and display | Owner browser tests for the exhaustion preview, heading and status badge spacing and contrast, consistent references, native links and search, and GLPI light and dark themes. |
 
-### Historical workload targets
+### M5 historical fixture
+
+Run the guarded M5 HTTP harness on a disposable copy of the isolated browser fixture with the staged plugin installed. It seeds numbered and unnumbered native records across all supported types and reserves a cohort spanning three batches. It verifies fresh native confirmation, simultaneous reservation attempts, live allocation, cursor recovery after a terminated connection, partial progress, permission revocation, skip outcomes, cancellation, and the native automatic action. Chromium checks the preview and Operations in both themes. Re-run M4 lifecycle and native sorting regressions on the guarded copy.
+
+The M5 run passed 78 historical assertions, including a completed three-batch cohort and a successful native automatic-action invocation. The existing M4 regression run passed 113 lifecycle checks, 25 sorting checks and the three native ID restoration browser checks. See the [M5 acceptance evidence](UI_ACCEPTANCE.md#m5-observed-evidence) for the verified versions and browser coverage.
+
+### M6 historical workload targets
 
 Run **100**, **10,000**, and **100,000** records. Run the optional **1,000,000-record stress test** only if resources permit. Record throughput, batch duration, peak memory, lock waits, and live allocation latency. Check reference and counter correctness at each tested size with concurrent live creation.
 

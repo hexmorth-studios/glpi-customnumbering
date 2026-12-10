@@ -26,7 +26,7 @@ final class AdminPage
         'problem' => ['Problem', 'ti-alert-triangle'],
     ];
     private const MODES = [
-        'include_existing' => ['Include existing records', 'Number eligible new records while enabled. Assigning references to existing records requires a separately previewed and approved historical operation planned for M5.'],
+        'include_existing' => ['Include existing records', 'Number eligible new records while enabled. Assigning references to existing records requires a separately previewed and approved Historical Numbering operation.'],
         'new_only' => ['New records only', 'Number eligible records created while numbering is enabled. Existing records stay outside automatic numbering.'],
         'advanced' => ['Advanced minimum native GLPI ID', 'Number new records while enabled when their native GLPI ID meets or exceeds the minimum. This threshold is independent of the custom sequence.'],
     ];
@@ -93,7 +93,7 @@ final class AdminPage
                                     self::seriesActions($type);
                                 }
                             } else {
-                                self::operations($type, $stats, $series, $operations);
+                                self::operations($type, $stats, $series, $operations, AdminAccess::canRunHistorical($db));
                             } ?>
                         </div>
                     </div>
@@ -696,7 +696,7 @@ final class AdminPage
         <?php
     }
 
-    private static function operations(string $type, array $stats, array $series, array $operations): void
+    private static function operations(string $type, array $stats, array $series, array $operations, bool $canRun): void
     {
         ?>
         <section class="card" aria-labelledby="cn-operations">
@@ -704,8 +704,13 @@ final class AdminPage
             <div class="card-body">
                 <p>Review active and retired series, current numbering capacity, and recorded historical job progress for the selected record type.</p>
                 <div class="alert alert-info">
-                    Use Configuration for numbering series changes. Historical numbering preview and execution are planned for M5.
+                    Use Configuration for numbering series changes. Historical Numbering assigns references to eligible unnumbered records.
                 </div>
+                <?php if ($canRun) : ?>
+                    <a class="btn btn-primary cn-series-submit mb-3" href="<?= self::e(AdminAccess::seriesUrl([
+                        'operation' => HistoricalNumbering::KIND, 'type' => $type,
+                    ])) ?>">Preview Historical Numbering</a>
+                <?php endif; ?>
                 <div class="cn-config-grid">
                     <div>
                         <h3 class="h4">Series history</h3>
@@ -728,11 +733,13 @@ final class AdminPage
                             <div class="table-responsive" tabindex="0" role="region" aria-label="Historical operations">
                                 <table class="table table-vcenter">
                                     <thead><tr><th scope="col">Operation</th><th scope="col">Series</th><th scope="col">Status</th>
-                                        <th scope="col">Candidates</th><th scope="col">Assigned</th><th scope="col">Skipped</th><th scope="col">Committed through</th></tr></thead>
+                                        <th scope="col">Candidates</th><th scope="col">Assigned</th><th scope="col">Skipped</th><th scope="col">Committed through</th><th scope="col">Details</th></tr></thead>
                                     <tbody><?php foreach ($operations as $row) : ?>
                                         <tr><?php foreach (['id', 'series_id', 'status', 'candidate_count', 'assigned', 'skipped', 'committed_ordinal'] as $field) : ?>
                                             <td><?= self::e($field === 'status' ? ucfirst($row[$field]) : $row[$field]) ?></td>
-                                        <?php endforeach; ?></tr>
+                                        <?php endforeach; ?>
+                                            <td><?php self::historicalDetails($type, $row, $canRun); ?></td>
+                                        </tr>
                                     <?php endforeach; ?></tbody>
                                 </table>
                             </div>
@@ -743,6 +750,62 @@ final class AdminPage
                 </div>
             </div>
         </section>
+        <?php
+    }
+
+    private static function historicalDetails(string $type, array $row, bool $canRun): void
+    {
+        $count = (int) $row['candidate_count'];
+        $processed = (int) $row['committed_ordinal'];
+        $remaining = max(0, $count - (int) $row['assigned'] - (int) $row['skipped']);
+        $range = '—';
+        if ($row['reserved_from'] !== null && $row['digits'] !== null && (int) $row['reserved_count'] > 0) {
+            $first = (int) $row['reserved_from'];
+            $range = HistoricalNumbering::format($row, $first) . ' – '
+                . HistoricalNumbering::format($row, $first + (int) $row['reserved_count'] - 1);
+        }
+        $status = $row['status'];
+        $message = match ($row['failure_code']) {
+            'numbering_disabled' => 'Numbering was disabled. Re-enable numbering and resume the operation.',
+            'approval_revoked' => 'The approving administrator no longer has the required grant.',
+            'manual_pause' => 'An administrator paused this operation.',
+            'batch_rolled_back' => 'The last batch rolled back. Review the cause before resuming.',
+            default => null,
+        };
+        ?>
+        <details>
+            <summary>Operation #<?= self::e($row['id']) ?></summary>
+            <dl class="cn-audit-detail mb-2">
+                <dt>Record type</dt><dd><?= self::e(self::TYPES[$type][0]) ?></dd>
+                <dt>Reserved references</dt><dd><?= self::e($range) ?></dd>
+                <dt>Processed</dt><dd><?= self::e($processed) ?> of <?= self::e($count) ?></dd>
+                <dt>Remaining</dt><dd><?= self::e($remaining) ?></dd>
+                <?php foreach (['confirmed_at' => 'Confirmed', 'date_mod' => 'Last activity'] as $field => $label) : ?>
+                    <dt><?= self::e($label) ?></dt><dd><?= self::e($row[$field] === null ? '—' : Html::convDateTime($row[$field])) ?></dd>
+                <?php endforeach; ?>
+                <?php if ($message !== null) : ?><dt>Status information</dt><dd><?= self::e($message) ?></dd><?php endif; ?>
+            </dl>
+            <?php if ($count > 0) : ?>
+                <progress class="w-100" aria-label="Historical numbering progress" value="<?= min($processed, $count) ?>" max="<?= $count ?>"></progress>
+            <?php endif; ?>
+            <?php if ($canRun && HistoricalWorker::isProductJob($row) && in_array($status, HistoricalWorker::MANAGED, true)) : ?>
+                <form method="post" action="<?= self::e(AdminAccess::seriesUrl()) ?>" class="mt-2">
+                    <input type="hidden" name="action" value="job_control">
+                    <input type="hidden" name="record_type" value="<?= self::e($type) ?>">
+                    <input type="hidden" name="job" value="<?= self::e($row['id']) ?>">
+                    <?php if (in_array($status, ['pending', 'running'], true)) : ?>
+                        <button class="btn btn-outline-secondary btn-sm" name="command" value="pause" formnovalidate>Pause</button>
+                    <?php else : ?>
+                        <button class="btn btn-outline-secondary btn-sm" name="command" value="resume" formnovalidate>Resume</button>
+                    <?php endif; ?>
+                    <label class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" name="acknowledge" value="1" required>
+                        <span class="form-check-label">Keep unused numbers reserved when cancelling.</span>
+                    </label>
+                    <button class="btn btn-outline-secondary btn-sm" name="command" value="cancel">Cancel operation</button>
+                </form>
+            <?php endif; ?>
+        </details>
         <?php
     }
 

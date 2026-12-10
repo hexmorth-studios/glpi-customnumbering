@@ -13,6 +13,13 @@ use Throwable;
 final class AuditLog
 {
     public const ACTIONS = [
+        'historical_reserved' => 'Historical numbering reserved',
+        'historical_batch' => 'Historical numbering batch committed',
+        'historical_paused' => 'Historical numbering paused',
+        'historical_resumed' => 'Historical numbering resumed',
+        'historical_cancelled' => 'Historical numbering cancelled',
+        'historical_failed' => 'Historical numbering batch failed',
+        'historical_numbering' => 'Historical numbering rejected',
         'reset_numbering' => 'Reset Numbering',
         'start_new_series' => 'Start New Series',
         'update_configuration' => 'Configuration changed',
@@ -77,6 +84,21 @@ final class AuditLog
             throw new RuntimeException('Unable to write the Reset Numbering audit event.');
         }
         return (string) $db->insertId();
+    }
+
+    public static function historical(
+        DBmysql $db, string $action, string $type, string $job, int $actor, int $count,
+        array $before, array $after, ?string $reason = null, ?string $code = null
+    ): void {
+        if (!$db->insert(StorageSchema::AUDIT, [
+            'actor_id' => $actor, 'action' => $action, 'record_type' => $type, 'operation_id' => $job,
+            'affected_count' => $count, 'reason' => $reason, 'failure_code' => $code,
+            'value_before' => json_encode($before, JSON_THROW_ON_ERROR),
+            'value_after' => json_encode($after, JSON_THROW_ON_ERROR),
+            'outcome' => $action === 'historical_failed' ? 'failed' : 'success',
+        ])) {
+            throw new RuntimeException('Unable to record the historical numbering event.');
+        }
     }
 
     public static function rejection(

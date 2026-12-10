@@ -28,9 +28,9 @@ Review the affected types, record counts, previous and proposed mappings, first,
 
 ## Historical jobs
 
-- Preview eligible and already-numbered counts, the proposed first and last references, and available capacity. Present the scope and cutoff before asking for confirmation.
+- Preview eligible and already-numbered counts, exclusions, the proposed first and last references, available capacity, and the next live reference. Previewing leaves the database unchanged. Present the scope and cutoff before asking for confirmation.
 - Reserve an approved range in deterministic native-ID order. Continue issuing live references above the reservation.
-- Process bounded batches, recheck eligibility and reference ownership before assignment, and resume safely from committed progress. Audit skips, failures, cancellations, and any resulting gaps. Issued and reserved numbers are never reused.
+- GLPI processes bounded batches of up to 100 through the HistoricalNumbering automatic action. Recheck eligibility and reference ownership before assignment and resume from committed progress. Disabling numbering pauses the operation, and re-enabling permits authorised manual resume. Audit skips, failures, cancellations, and any resulting gaps. Issued and reserved numbers are never reused.
 - Preserve issued references when records are reclassified, deleted, or already numbered. Leave native record IDs under GLPI control. A confirmed migrated beta job consumes the one-off approval. Recovery resumes the same job.
 
 ## Administrator experience

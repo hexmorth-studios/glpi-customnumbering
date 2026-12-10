@@ -50,7 +50,7 @@ final class SeriesOperation
         $references = StorageSchema::REFERENCES;
         $operations = StorageSchema::OPERATIONS;
         $row = $db->doQuery(<<<SQL
-            SELECT c.*, q.next_number, q.id AS sequence_id,
+            SELECT c.*, q.next_number, q.id AS sequence_id, s.legacy_backfill_available,
                 (EXISTS(SELECT 1 FROM $references r WHERE r.series_id = s.id)
                     OR EXISTS(SELECT 1 FROM $references r WHERE r.series_id IS NULL
                         AND r.record_type = s.inaugural_type)) AS has_references,

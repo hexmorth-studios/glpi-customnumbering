@@ -49,3 +49,27 @@ M4 uses schema version 1 and adds the native series-management profile right. Re
 ### M4-R1 schema version 2
 
 Use the fixture procedure above for the additive version 2 migration. Deactivate and capture a paired code and database backup before upgrading. Validate the old storage and the empty reset-mapping table before publishing schema version 2. A verified interrupted checkpoint with version 1 and an empty mapping table can retry the native install. Check that native IDs, existing references, configuration, counters, existing series, reservations, audit rows and both unique indexes match the preflight snapshot. Use paired rollback before any new reset commits. After a commit, use forward recovery that accounts for the recorded old-to-new mappings.
+
+
+### M5 automatic action
+
+M5 uses schema version 2 and requires the native forced plugin install to register the Historical Numbering profile grant and HistoricalNumbering automatic action. Native administrator profiles receive the new grant on first registration. Existing grants and task configuration are retained on reinstall. Verify the registered action under Setup → Automatic actions.
+
+The default frequency is one minute in GLPI's configured automatic-action mode. Use the native automatic action controls to run a batch on the owner fixture. Disabling the action leaves confirmed reservations and counters intact. Confirm the action, new grant, protected data hashes and preview before handing off for browser testing.
+
+#### Recommended production scheduling
+
+Configure HistoricalNumbering in CLI mode with a
+one-minute frequency and ensure the GLPI cron scheduler
+is running.
+
+On the isolated owner fixture, the existing container
+scheduler successfully processed historical numbering
+without manual execution after selecting CLI mode.
+
+No additional host cron service or worker container
+was required. Preserve existing administrator-selected
+automatic-action settings on reinstall.
+
+Verify fresh-install defaults and document scheduler
+requirements during M6 release verification.

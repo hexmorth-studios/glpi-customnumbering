@@ -49,12 +49,13 @@ final class OperationJournal
 
         $operations = StorageSchema::OPERATIONS;
         $candidates = StorageSchema::CANDIDATES;
+        $series = StorageSchema::SERIES;
         return $db->doQuery(<<<SQL
-            SELECT o.id, o.status, o.series_id, o.committed_ordinal,
+            SELECT o.*, s.prefix, s.digits,
                 (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id) AS candidate_count,
                 (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id AND c.status = 'assigned') AS assigned,
                 (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id AND c.status = 'skipped') AS skipped
-            FROM `$operations` o WHERE o.record_type = '$type' ORDER BY o.id DESC LIMIT 50
+            FROM `$operations` o LEFT JOIN `$series` s ON s.id = o.series_id WHERE o.record_type = '$type' ORDER BY o.id DESC LIMIT 50
             SQL)->fetch_all(MYSQLI_ASSOC);
     }
 
@@ -124,7 +125,7 @@ final class OperationJournal
         return $events;
     }
 
-    private static function validId(string $id): bool
+    public static function validId(string $id): bool
     {
         return preg_match('/\A[1-9][0-9]{0,19}\z/', $id) === 1
             && (strlen($id) < 20 || strcmp($id, '18446744073709551615') <= 0);
