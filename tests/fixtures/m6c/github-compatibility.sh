@@ -166,7 +166,8 @@ docker run -d --name "$database" --label "$owner" --network "$network" --network
     --innodb-buffer-pool-size=128M --max-connections=24 --innodb-lock-wait-timeout=30 >/dev/null
 wait_for 80 docker exec "$database" healthcheck.sh --connect --innodb_initialized
 
-git archive --prefix=customnumbering/ HEAD | tar -xf - -C "$CN_COMPAT_DIR"
+# Docker copies the package as root. Extract readable runtime files inside the private staging directory.
+(umask 022; git archive --prefix=customnumbering/ HEAD | tar -xf - -C "$CN_COMPAT_DIR")
 docker create --name "$app" --label "$owner" --network "$network" --publish 127.0.0.1::80 \
     --memory 2g --cpus 2 --pids-limit 256 --log-opt max-size=8m --log-opt max-file=1 \
     --env-file "$CN_COMPAT_DIR/glpi.env" "$glpi_image" >/dev/null
@@ -181,10 +182,16 @@ web_port=${BASH_REMATCH[1]}
 wait_for 80 curl --noproxy '*' --fail --silent --max-time 2 "http://127.0.0.1:$web_port/"
 docker exec "$app" php -r 'echo "Official GLPI image PHP ",PHP_VERSION,PHP_EOL;'
 
-phase='native plugin install and synthetic fixtures'
+phase='container user can read the plugin and fixture files'
+docker exec "$app" sh -c \
+    'test -r /var/www/glpi/plugins/customnumbering/setup.php && test -r /tmp/cn-m6c-state.php' >/dev/null 2>&1
+phase='native plugin installation'
 console plugin:install customnumbering --username=glpi
+phase='native plugin activation'
 console plugin:activate customnumbering
+phase='synthetic fixture seed'
 state seed < "$CN_COMPAT_DIR/passwords.json"
+phase='synthetic fixture guard'
 docker exec "$app" php /tmp/cn-m6c-state.php >/dev/null 2>&1 && {
     echo 'Expected unguarded fixture call to be rejected.' >&2
     exit 1
