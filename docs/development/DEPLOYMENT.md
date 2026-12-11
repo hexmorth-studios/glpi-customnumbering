@@ -13,6 +13,18 @@ Use the approved `deploy-dev.sh` mechanism for runtime file changes with a verif
 3. Apply versioned migrations in the rehearsed order. Check intermediate state and resume only from a verified migration boundary. Measure DDL lock impact before scheduling large installations.
 4. Verify schema, row counts, and invariant snapshots for native IDs, issued references and timestamps, counters, configuration, and audit history. Re-enable writers only after the checks pass. Run the scoped smoke tests and retain sanitised evidence.
 
+## Qualified runtime selection
+
+Use the exact GLPI 12.0.3 plugin target and security-maintained PHP and database packages. Review the [tested combinations and limitations](TEST_MATRIX.md#m6-c-compatibility-qualification) and run the GLPI requirements command with the deployment's PHP binary. Configure the web root at GLPI's `public/` directory. Verify that web and CLI PHP have the required modules, reach the same supported database and use the intended configuration. Keep the private temporary directory and the historical automatic action available to the service account. Recheck gateway, PHP-FPM and database deadlines on representative resources. The tested conventional profile uses Apache 2.4.66 and PHP-FPM 8.5 with a 40-second request and proxy deadline. MySQL web coverage is limited to the documented smoke and reset checks. Official Docker deployment and Chromium browser qualification require a separate disposable runner with its own daemon and browser sandbox.
+
+## Operating large numbering changes
+
+Use the **reviewed candidate count** when scheduling a historical reservation or atomic reset. From alpha.2, the server enforces a 9,500-mapping ceiling for selected and combined all-type resets. This is a conservative operating restriction based on the M6-B lock measurements. Establish a lower site-specific operating bound when needed by rehearsing with representative resources, data, and request and lock deadlines. Use a maintenance window for supported resets. Keep native intake and other series administration quiet during review and confirmation. A stale plan requires a fresh preview.
+
+Allow time for the complete transaction and possible rollback within the PHP, gateway and database time limits. Check the PHP temporary directory, database data and redo space, and the site backup before the operation. After a request deadline, check Audit Logs and active database transactions before retrying. A committed event and mapping establish success even when the client missed the response.
+
+At one scheduled batch of up to 100 records per minute, large historical cohorts take hours to complete. Budget from the sealed count per type, verify that the GLPI CLI automatic action is running, and monitor progress and gaps. Budget separately for confirmation, which holds native eligibility and sequence locks while reserving candidates. Secure a maintenance window for large reservations and cancellations. Keep protected namespace, atomicity and historical reservations intact. [M6-B workload and evidence](TEST_MATRIX.md#m6-b-performance-and-scalability-verification)
+
 ## Recovery boundary
 
 If verification fails, keep writers quiesced and preserve the failed state for diagnosis. Before new writes, restore the verified paired baseline only under the approved recovery procedure. Once reference assignments, reservations, or audit events have committed, use forward recovery or an explicitly reviewed reconciliation that preserves them. Retain backups and evidence under the [security and retention model](SECURITY_MODEL.md). Authorise disposal separately.
@@ -55,21 +67,14 @@ Use the fixture procedure above for the additive version 2 migration. Deactivate
 
 M5 uses schema version 2 and requires the native forced plugin install to register the Historical Numbering profile grant and HistoricalNumbering automatic action. Native administrator profiles receive the new grant on first registration. Existing grants and task configuration are retained on reinstall. Verify the registered action under Setup → Automatic actions.
 
-The default frequency is one minute in GLPI's configured automatic-action mode. Use the native automatic action controls to run a batch on the owner fixture. Disabling the action leaves confirmed reservations and counters intact. Confirm the action, new grant, protected data hashes and preview before handing off for browser testing.
+The M5 default frequency was one minute and GLPI selected the mode when registering the task. The existing container scheduler processed Historical Numbering without manual execution after the owner selected CLI mode. Disabling the action leaves confirmed reservations and counters intact.
 
-#### Recommended production scheduling
+#### Production scheduling from 0.9.0-alpha.1
 
-Configure HistoricalNumbering in CLI mode with a
-one-minute frequency and ensure the GLPI cron scheduler
-is running.
+The plugin registers new tasks in CLI mode at a 60-second frequency with the native `CronTask::MODE_EXTERNAL` option. Both GLPI modes remain available to administrators. An existing task retains its full configuration on install or update, including mode, state, hours, frequency and log retention. Check HistoricalNumbering under Setup → Automatic actions.
 
-On the isolated owner fixture, the existing container
-scheduler successfully processed historical numbering
-without manual execution after selecting CLI mode.
+Have the existing GLPI scheduler invoke `php /path/to/glpi/front/cron.php` every minute as the GLPI application user. Use the scheduler bundled with the deployment when it already makes that call. The runtime does not create a separate scheduler. An existing GLPI-mode task must be switched to CLI by the administrator to use the system scheduler. Confirm the task is enabled and observe an actual scheduled execution in its native log. [GLPI automatic actions documentation](https://help.glpi-project.org/documentation/modules/configuration/crontasks)
 
-No additional host cron service or worker container
-was required. Preserve existing administrator-selected
-automatic-action settings on reinstall.
+#### Internal version transition
 
-Verify fresh-install defaults and document scheduler
-requirements during M6 release verification.
+GLPI 12.0.2 detects the change from `1.0.0-dev.5` to `0.9.0-alpha.1` as an update and marks the plugin To update. In an authorised, backed-up deployment, use the native plugin install/update command and then activate. This transition retains schema version 2. The disposable rehearsal preserved native IDs, references, populated audit history and administrator-selected scheduler settings. Rehearse this again with the release lifecycle cases in M6-D. [GLPI 12.0.2 plugin lifecycle source](https://github.com/glpi-project/glpi/blob/12.0.2/src/Plugin.php#L842-L882) · [M6-A fixture evidence](TEST_MATRIX.md#m6-a-review-and-focused-verification)

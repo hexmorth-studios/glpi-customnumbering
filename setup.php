@@ -8,7 +8,7 @@
 
 declare(strict_types=1);
 
-define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0-dev.5');
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '0.9.0-alpha.2');
 
 function plugin_init_customnumbering(): void
 {
@@ -76,8 +76,9 @@ function plugin_version_customnumbering(): array
         'homepage'     => 'https://github.com/hexmorth-studios/glpi-customnumbering',
         'requirements' => [
             'glpi' => [
-                'min' => '12.0.0',
-                'max' => '12.0.99',
+                'min' => '12.0.3',
+                // GLPI checks the upper bound exclusively.
+                'max' => '12.0.4',
             ],
         ],
     ];

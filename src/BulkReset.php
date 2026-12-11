@@ -14,6 +14,10 @@ use Throwable;
 
 final class BulkReset
 {
+    public const RECLASSIFIED_EXCLUSION_REASON = 'The existing reference belongs to another record type and retains its original series.';
+
+    public const MAX_AFFECTED_RECORDS = 9_500;
+
     private const CHUNK = 500;
 
     public static function types(string $selected, string $scope): array
@@ -91,7 +95,7 @@ final class BulkReset
                 foreach ($proposals as $type => $proposal) {
                     $updated[$type] = SeriesOperation::replace($db, $plan['current'][$type], $proposal, $plan['stats'][$type]['next']);
                 }
-                $auditId = AuditLog::reset($db, $intent, $plan['current'], $updated, $plan['count']);
+                $auditId = AuditLog::reset($db, $intent, $plan['current'], $updated, $plan['count'], $plan['stats']);
                 // Vacate all reviewed old values before writing any replacements. This allows
                 // swaps and shifts under the original unique indexes in one transaction.
                 foreach (array_chunk(array_keys($plan['old_ids']), self::CHUNK) as $ids) {
@@ -128,37 +132,49 @@ final class BulkReset
         $hash = hash_init('sha256');
         hash_update($hash, serialize($proposals));
         $oldIds = [];
-        $reusableIds = [];
         $stats = [];
         $inaugural = [];
         foreach ($db->request(['FROM' => StorageSchema::SERIES, 'WHERE' => ['NOT' => ['inaugural_type' => null]]]) as $row) {
             $inaugural[$row['inaugural_type']] = $row['id'];
         }
-        foreach ($proposals as $type => $proposal) {
+        foreach (array_keys($proposals) as $type) {
             $current[$type] = SeriesOperation::current($db, $type);
             if ($current[$type]['historical_outstanding']) {
                 throw new InvalidArgumentException(ucfirst($type) . ' has an outstanding confirmed historical operation.');
             }
+        }
+        foreach ($proposals as $type => $proposal) {
+            $excluded = 0;
             $number = $proposal['start_number'];
             $lastNumber = 10 ** $proposal['digits'] - 1;
             $capacity = $lastNumber - $number + 1;
             foreach (NativeNumberingRecords::scan($db, $type) as $row) {
+                if ($row['reference_id'] !== null && !isset($proposals[$row['old_record_type']])) {
+                    // Changes to an excluded record also invalidate the reviewed classification and attribution.
+                    hash_update($hash, serialize([$type, $row]));
+                    ++$excluded;
+                    continue;
+                }
+                if ($count >= self::MAX_AFFECTED_RECORDS) {
+                    throw new InvalidArgumentException(sprintf(
+                        'This reset exceeds the %s-record limit. Use a selected record type if its review fits the limit.',
+                        number_format(self::MAX_AFFECTED_RECORDS)
+                    ));
+                }
                 if ($number >= $lastNumber) {
                     throw new InvalidArgumentException(ucfirst($type)
                         . ' has insufficient capacity for existing records and the next new record.');
                 }
+                $storedSeriesId = $row['old_series_id'];
                 if ($row['reference_id'] !== null) {
                     $oldIds[$row['reference_id']] = true;
-                    if (isset($proposals[$row['old_record_type']])) {
-                        $reusableIds[$row['reference_id']] = true;
-                    }
                     $row['old_series_id'] ??= $inaugural[$row['old_record_type']] ?? null;
                 }
                 $mapping = $row + [
                     'record_type' => $type, 'new_sequence_number' => $number,
                     'new_reference' => self::format($proposal, $number),
                 ];
-                hash_update($hash, serialize($mapping));
+                hash_update($hash, serialize([$mapping, $storedSeriesId]));
                 if ($spool !== null) {
                     $line = json_encode($mapping, JSON_THROW_ON_ERROR) . "\n";
                     if (fwrite($spool, $line) !== strlen($line)) {
@@ -172,14 +188,14 @@ final class BulkReset
             }
             $typeCount = $number - $proposal['start_number'];
             $stats[$type] = [
-                'count' => $typeCount, 'capacity' => $capacity, 'remaining' => $capacity - $typeCount, 'next' => $number,
+                'count' => $typeCount, 'excluded_reclassified' => $excluded, 'capacity' => $capacity, 'remaining' => $capacity - $typeCount, 'next' => $number,
                 'first' => $typeCount === 0 ? null : self::format($proposal, $proposal['start_number']),
                 'last' => $typeCount === 0 ? null : self::format($proposal, $number - 1),
                 'next_reference' => self::format($proposal, $number),
             ];
         }
         foreach ($proposals as $type => $proposal) {
-            SeriesNamespace::assertAvailable($db, $proposal, $current[$type], 'reset_numbering', true, $proposals, $reusableIds);
+            SeriesNamespace::assertAvailable($db, $proposal, $current[$type], 'reset_numbering', true, $proposals, $oldIds);
         }
 
         hash_update($hash, serialize([$current, $stats]));

@@ -210,9 +210,15 @@ final class HistoricalWorker
 
     private static function assertSeries(array $job, array $current): void
     {
-        $selection = self::selection($job);
+        $settings = self::selection($job)['settings'] ?? null;
+        $expected = HistoricalNumbering::settings($current);
+        // MySQL may reorder object keys when storing selections in a native JSON column.
+        if (is_array($settings)) {
+            ksort($settings);
+        }
+        ksort($expected);
         if ((string) $job['series_id'] !== (string) $current['active_series_id']
-            || $selection['settings'] !== HistoricalNumbering::settings($current)
+            || $settings !== $expected
             || (int) $job['reserved_from'] + (int) $job['reserved_count'] > (int) $current['next_number']) {
             throw new RuntimeException('Historical reservation no longer matches the active series.');
         }

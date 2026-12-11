@@ -2,6 +2,18 @@
 
 This file records notable changes to Custom Numbering.
 
+## 0.9.0-alpha.2 — internal verification
+
+- Enforce a 9,500-mapping maximum for selected and all-type Reset Numbering through the shared preview and transactional confirmation plan.
+- Keep the existing eligibility, namespace protection, atomic writes and schema version 2.
+- M6-C corrects MySQL idle-session detection, timestamp default inspection and historical JSON settings comparison. Corrects the GLPI version metadata to admit stable 12.0.3 using the exclusive upper bound 12.0.4. The beta compatibility gate remains open.
+
+## 0.9.0-alpha.1 — internal verification
+
+- Follow GLPI account validity dates when checking access to protected operations and audit history.
+- Register newly created Historical Numbering automatic actions in CLI mode at one-minute intervals. Preserve the full task configuration for existing installations.
+- Retain Custom Numbering database schema version 2.
+
 ## 0.1.1-beta.1
 
 First planned public beta release.

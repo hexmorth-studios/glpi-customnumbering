@@ -13,6 +13,7 @@ use ProfileRight;
 use Profile_User;
 use Session;
 use Throwable;
+use User;
 
 final class AdminAccess
 {
@@ -20,6 +21,11 @@ final class AdminAccess
     public const MANAGE_SERIES = 'plugin_customnumbering_series';
     public const HISTORICAL = 'plugin_customnumbering_historical';
     public const AUDIT = 'plugin_customnumbering_audit';
+
+    // Match GLPI's account eligibility when checking persisted grants.
+    private const ACTIVE_ACCOUNT = 'u.is_active = 1 AND u.is_deleted = 0'
+        . ' AND (u.begin_date IS NULL OR u.begin_date < NOW())'
+        . ' AND (u.end_date IS NULL OR u.end_date > NOW())';
 
     public static function url(array $query = []): string
     {
@@ -48,11 +54,8 @@ final class AdminAccess
         }
 
         $rights = ProfileRight::getProfileRights($profile, [$right]);
-        return ((int) ($rights[$right] ?? 0) & READ) === READ && $DB->request([
-            'FROM' => Profile_User::getTable(),
-            'WHERE' => ['users_id' => $actor, 'profiles_id' => $profile, 'entities_id' => 0, 'is_recursive' => 1],
-            'LIMIT' => 1,
-        ])->current() !== null;
+        return ((int) ($rights[$right] ?? 0) & READ) === READ
+            && self::hasRootAssignment($DB, $actor, $profile, false);
     }
 
     public static function seriesUrl(array $query = []): string
@@ -74,7 +77,6 @@ final class AdminAccess
 
         $right = self::MANAGE_SERIES;
         $rightsTable = ProfileRight::getTable();
-        $assignments = Profile_User::getTable();
         $locking = $lock ? ' FOR UPDATE' : '';
         $rights = [];
         foreach ($db->doQuery("SELECT name, rights FROM $rightsTable WHERE profiles_id = $profile"
@@ -83,8 +85,7 @@ final class AdminAccess
         }
         return (($rights[Config::$rightname] ?? 0) & UPDATE) === UPDATE
             && (($rights[$right] ?? 0) & UPDATE) === UPDATE
-            && $db->doQuery("SELECT id FROM $assignments WHERE users_id = $actor AND profiles_id = $profile"
-                . " AND entities_id = 0 AND is_recursive = 1 LIMIT 1$locking")->fetch_row() !== null;
+            && self::hasRootAssignment($db, $actor, $profile, $lock);
     }
 
     public static function canRunHistorical(DBmysql $db, bool $lock = false): bool
@@ -102,7 +103,7 @@ final class AdminAccess
         $historical = self::HISTORICAL;
         $operations = self::OPERATIONS;
         $suffix = $lock ? ' FOR UPDATE' : '';
-        $users = \User::getTable();
+        $users = User::getTable();
         $profiles = Profile::getTable();
         $rights = ProfileRight::getTable();
         $assignments = Profile_User::getTable();
@@ -112,7 +113,17 @@ final class AdminAccess
             . " JOIN $profiles p ON p.id = a.profiles_id AND p.interface = 'central'"
             . " JOIN $rights h ON h.profiles_id = p.id AND h.name = '$historical' AND (h.rights & " . UPDATE . ') <> 0'
             . " JOIN $rights o ON o.profiles_id = p.id AND o.name = '$operations' AND (o.rights & " . READ . ') <> 0'
-            . " WHERE u.id = $actor AND u.is_active = 1 AND u.is_deleted = 0 LIMIT 1$suffix")->fetch_row() !== null;
+            . " WHERE u.id = $actor AND " . self::ACTIVE_ACCOUNT . " LIMIT 1$suffix")->fetch_row() !== null;
+    }
+
+    private static function hasRootAssignment(DBmysql $db, int $actor, int $profile, bool $lock): bool
+    {
+        $users = User::getTable();
+        $assignments = Profile_User::getTable();
+        $suffix = $lock ? ' FOR UPDATE' : '';
+        return $db->doQuery("SELECT u.id FROM $users u JOIN $assignments a ON a.users_id = u.id"
+            . " WHERE u.id = $actor AND a.profiles_id = $profile AND a.entities_id = 0 AND a.is_recursive = 1"
+            . ' AND ' . self::ACTIVE_ACCOUNT . " LIMIT 1$suffix")->fetch_row() !== null;
     }
 
     public static function install(DBmysql $db): void

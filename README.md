@@ -26,7 +26,12 @@ for GLPI incidents, requests, changes and problems.
 The plugin assigns human-readable references while preserving
 GLPI's original internal numeric record IDs.
 
-Current version: **0.1.1-beta.1**
+Current published version: **0.1.1-beta.1**
+
+Internal verification build: **0.9.0-alpha.2** (schema 2). This build limits
+Reset Numbering to 9,500 eligible mappings in the selected scope, including
+all types combined. Plan a maintenance window and rehearse against
+representative resources before resetting. [Operating guidance](docs/development/DEPLOYMENT.md#operating-large-numbering-changes)
 
 Status: Public beta.
 
@@ -62,6 +67,13 @@ These prefixes are examples. Administrators can configure
 their own prefixes and number widths before numbering begins.
 
 ## Compatibility
+
+The internal qualification build targets stable GLPI **12.0.3**. GLPI reads
+the metadata as `>= 12.0.3` and `< 12.0.4` after normalization. The matrix
+records exact PHP, MariaDB and MySQL results. Chromium and official Docker
+qualification remain open. [Internal compatibility evidence](docs/development/TEST_MATRIX.md#m6-c-compatibility-qualification)
+
+### Published beta coverage
 
 | Component | Compatibility |
 |---|---|
