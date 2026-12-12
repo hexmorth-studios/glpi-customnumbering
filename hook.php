@@ -12,7 +12,7 @@ function plugin_customnumbering_install(): bool
 {
     global $DB;
 
-    foreach (['StorageSchema.php', 'SeriesStatistics.php', 'StorageMigration.php'] as $file) {
+    foreach (['StorageSchema.php', 'SeriesStatistics.php', 'TransactionState.php', 'StorageMigration.php'] as $file) {
         require_once __DIR__ . '/src/' . $file;
     }
 
@@ -23,7 +23,8 @@ function plugin_customnumbering_install(): bool
     $worker = \GlpiPlugin\Customnumbering\HistoricalWorker::class;
     $action = $worker::ACTION;
     $task = new CronTask();
-    if (!$task->getFromDBbyName($worker, $action) && !CronTask::register($worker, $action, MINUTE_TIMESTAMP)) {
+    if (!$task->getFromDBbyName($worker, $action)
+        && !CronTask::register($worker, $action, MINUTE_TIMESTAMP, ['mode' => CronTask::MODE_EXTERNAL])) {
         throw new RuntimeException('Unable to register the Historical Numbering automatic action.');
     }
 
@@ -269,6 +270,8 @@ SQL,
         (string) ($creationColumn['Type'] ?? '')
     );
 
+    // MySQL labels the same automatic default explicitly. Continue rejecting update expressions.
+    $creationDefaultExtras = ['', 'DEFAULT_GENERATED'];
     $creationDefault = strtolower(
         (string) ($creationColumn['Default'] ?? '')
     );
@@ -285,7 +288,7 @@ SQL,
             ['current_timestamp', 'current_timestamp()'],
             true
         ) ||
-        trim((string) ($creationColumn['Extra'] ?? '')) !== ''
+        !in_array(trim((string) ($creationColumn['Extra'] ?? '')), $creationDefaultExtras, true)
     ) {
         throw new RuntimeException(
             'Unexpected date_creation definition; manual review required.'
@@ -440,9 +443,7 @@ SQL,
             ['current_timestamp', 'current_timestamp()'],
             true
         ) ||
-        trim(
-            (string) ($verifiedCreation['Extra'] ?? '')
-        ) !== ''
+        !in_array(trim((string) ($verifiedCreation['Extra'] ?? '')), $creationDefaultExtras, true)
     ) {
         throw new RuntimeException(
             'Creation timestamp migration did not complete safely.'

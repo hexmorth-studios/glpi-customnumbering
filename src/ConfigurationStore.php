@@ -245,51 +245,10 @@ final class ConfigurationStore
     /**
      * Reject saves inside an existing transaction.
      */
-    private static function assertNoActiveTransaction(
-        DBmysql $db
-    ): void {
-        $statement = $db->prepare(
-            'SELECT @@in_transaction AS active'
-        );
-
-        if ($statement === false) {
-            throw new RuntimeException(
-                'Cannot inspect transaction state.'
-            );
-        }
-
-        try {
-            if (!$statement->execute()) {
-                throw new RuntimeException(
-                    'Transaction state query failed.'
-                );
-            }
-
-            $result = $statement->get_result();
-
-            if ($result === false) {
-                throw new RuntimeException(
-                    'Cannot read transaction state.'
-                );
-            }
-
-            $row = $result->fetch_assoc();
-            $result->free();
-
-            if (!is_array($row) ||
-                !array_key_exists('active', $row)) {
-                throw new RuntimeException(
-                    'Transaction state unavailable.'
-                );
-            }
-
-            if ((string) $row['active'] !== '0') {
-                throw new RuntimeException(
-                    'Configuration save requires no active transaction.'
-                );
-            }
-        } finally {
-            $statement->close();
+    private static function assertNoActiveTransaction(DBmysql $db): void
+    {
+        if (!TransactionState::isIdle($db)) {
+            throw new RuntimeException('Configuration save requires no active transaction.');
         }
     }
 

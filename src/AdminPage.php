@@ -207,6 +207,9 @@ final class AdminPage
                 <div class="card-header"><h1 class="h2 mb-0" id="cn-reset">Reset Numbering</h1></div>
                 <div class="card-body">
                     <p>Reassign references to eligible existing records in native GLPI ID order. Numbering will be enabled in Include existing mode for each affected type.</p>
+                    <p>Each reset can affect up to <?= self::e(self::formatCount((string) BulkReset::MAX_AFFECTED_RECORDS)) ?>
+                        records across the selected scope. This limit protects GLPI availability during an atomic reset.
+                        Rehearse on representative deployment resources and use a maintenance window even within the limit.</p>
                     <div class="alert alert-warning">Previously issued references can change. External emails, reports and integrations will not be updated automatically. Native GLPI IDs stay the same.</div>
                     <?php if ($error !== null) : ?><div class="alert alert-danger" role="alert"><?= self::e($error) ?></div><?php endif; ?>
                     <?php if (!$supported) : ?>
@@ -214,6 +217,8 @@ final class AdminPage
                     <?php elseif ($review !== null && $plan !== null) : ?>
                         <?php $total = $plan['count']; ?>
                         <h2 class="h3">Review Reset Numbering</h2>
+                        <p><?= $scope === 'all' ? 'All four record types. Reclassified records will use their current GLPI type.'
+                            : 'Selected record type only. Reclassified records with references from another type keep their existing references.' ?></p>
                         <p><?= self::e(self::formatCount((string) $total)) ?> affected records. Capacity and reference availability have been checked.</p>
                         <div class="cn-series-comparison mb-3">
                             <?php foreach ($plan['stats'] as $affected => $stats) : ?>
@@ -225,6 +230,7 @@ final class AdminPage
                                             'Custom prefix' => $proposal['prefix'] === '' ? 'Numeric only' : $proposal['prefix'],
                                             'Number width' => $proposal['digits'], 'Initial sequence number' => $proposal['start_number'],
                                             'Affected records' => self::formatCount((string) $stats['count']),
+                                            'Excluded reclassified records' => self::formatCount((string) $stats['excluded_reclassified']),
                                             'First proposed reference' => $stats['first'] ?? '—',
                                             'Last proposed reference' => $stats['last'] ?? '—',
                                             'Next available reference' => $stats['next_reference'],
@@ -233,6 +239,9 @@ final class AdminPage
                                             <dt><?= self::e($label) ?></dt><dd><?= self::e($value) ?></dd>
                                         <?php endforeach; ?>
                                     </dl>
+                                    <?php if ($stats['excluded_reclassified'] > 0) : ?>
+                                        <p class="mt-2 mb-0"><?= self::e(BulkReset::RECLASSIFIED_EXCLUSION_REASON) ?></p>
+                                    <?php endif; ?>
                                 </section>
                             <?php endforeach; ?>
                         </div>
@@ -901,6 +910,13 @@ final class AdminPage
                                     <td><?= self::e($event['operation_id'] ?? '—') ?></td>
                                     <td><details><summary>Event #<?= self::e($event['id']) ?></summary>
                                         <dl class="cn-audit-detail mb-0">
+                                            <?php $resetResult = $event['action'] === 'reset_numbering' && $event['record_type'] !== null
+                                                ? ($event['value_after'][$event['record_type']] ?? []) : []; ?>
+                                            <?php if (isset($resetResult['excluded_reclassified'])) : ?>
+                                                <dt>Excluded reclassified records</dt>
+                                                <dd><?= self::e(self::formatCount((string) $resetResult['excluded_reclassified'])) ?>
+                                                    <?= self::e($resetResult['exclusion_reason'] ?? '') ?></dd>
+                                            <?php endif; ?>
                                             <?php foreach (['value_before' => 'Previous values', 'value_after' => 'New values', 'reason' => 'Reason', 'failure_code' => 'Result code'] as $key => $label) : ?>
                                                 <dt><?= self::e($label) ?></dt>
                                                 <dd><?= self::e(is_array($event[$key]) ? json_encode($event[$key], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) : ($event[$key] ?? '—')) ?></dd>

@@ -8,7 +8,7 @@
 
 declare(strict_types=1);
 
-define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0-dev.5');
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0');
 
 function plugin_init_customnumbering(): void
 {
@@ -77,7 +77,8 @@ function plugin_version_customnumbering(): array
         'requirements' => [
             'glpi' => [
                 'min' => '12.0.0',
-                'max' => '12.0.99',
+                // GLPI checks the upper bound exclusively.
+                'max' => '13.0.0',
             ],
         ],
     ];

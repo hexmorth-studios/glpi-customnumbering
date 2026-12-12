@@ -344,16 +344,36 @@ def main():
 
     verify_start(admin, password)
 
-    state('reclassify_incident', str(new_id))
-    old_reclassified = references(snapshot(), 'incident')[new_id]['reference']
     reclassified = reset_draft('request', {'request': ('M4R1-RECLASS-', 5, 1)})
+    reviewed = prepare(admin, reclassified)
+    stale = {'action': 'confirm', 'intent': Fields(reviewed[2]).inputs['intent']['value'], 'acknowledge': '1'}
+    state('reclassify_incident', str(new_id))
+    before_reclassified = snapshot()
+    check(location(admin.request(series, stale, referer=series)) == prompt
+          and admin.request(prompt)[0] == 200
+          and location(replay(admin, receipt(admin, stale, password))) == series
+          and snapshot() == before_reclassified,
+          'Reclassification between preview and confirmation rejects replay without changing protected data')
+    old_reclassified = references(before_reclassified, 'incident')[new_id]
+    review = prepare(admin, reclassified)
+    check('Excluded reclassified records' in review[2] and 'retains its original series' in review[2]
+          and old_reclassified['reference'] not in review[2],
+          'Selected reset preview explains the cross-type exclusion and omits its mapping')
     check(location(replay(admin, receipt(admin, begin(admin, reclassified), password))) == config,
-          'A selected reset follows current native classification')
+          'The selected Request reset completes with a protected reclassified ticket')
     records = snapshot()
-    check(new_id in references(records, 'request')
-          and any(row['old_reference'] == old_reclassified and row['old_record_type'] == 'incident'
-                  for row in records['reset_mappings'] if row['items_id'] == new_id and row['itemtype'] == 'Ticket'),
-          'Reclassified records retain their previous type and reference in the mapping')
+    audit = records['success'][-1]
+    result = json.loads(audit['value_after'])['request']
+    check(references(records, 'incident')[new_id] == old_reclassified
+          and new_id not in references(records, 'request')
+          and selected(records['sequences'], 'request')['next_number'] == len(eligible(before_reclassified, 'request'))
+          and result['excluded_reclassified'] == 1 and 'retains its original series' in result['exclusion_reason']
+          and not any(row['items_id'] == new_id and row['itemtype'] == 'Ticket'
+                      for row in records['reset_mappings'] if row['audit_id'] == audit['id']),
+          'Selected reset preserves cross-type attribution and counts only replacements in mappings and the counter')
+    audit_page = admin.request(config + '?tab=audit&action=reset_numbering')[2]
+    check('Excluded reclassified records' in audit_page and result['exclusion_reason'] in audit_page,
+          'Audit Logs renders the exclusion count and reason')
 
     state('seed_mapping_pages')
     before_pages = snapshot()

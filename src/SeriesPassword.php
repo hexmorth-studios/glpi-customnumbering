@@ -54,13 +54,24 @@ final class SeriesPassword extends InPlaceReAuthStrategy
 
     private function pending(int $actor): ?array
     {
-        global $DB;
+        global $DB, $kernel;
         $manager = ReAuthManager::getInstance();
         $intent = $_SESSION[SeriesIntent::KEY] ?? null;
-        if ($intent === null || $intent['binding']['actor'] !== $actor
-            || $manager->getRequestedMethod() !== 'POST' || $manager->getRequestedURL() !== AdminAccess::seriesUrl()) {
+        if ($intent === null || $intent['binding']['actor'] !== $actor || $manager->getRequestedMethod() !== 'POST') {
             return null;
         }
+
+        $expectedUrl = AdminAccess::seriesUrl();
+        $requestedUrl = $manager->getRequestedURL();
+        if ($requestedUrl !== $expectedUrl) {
+            // GLPI 12.0.0 stores an absolute replay URL. Require the current request's exact origin.
+            $request = $kernel->getMainRequest();
+            if (version_compare(GLPI_VERSION, '12.0.1', '>=') || !$request instanceof Request
+                || $requestedUrl !== $request->getSchemeAndHttpHost() . $expectedUrl) {
+                return null;
+            }
+        }
+
         $replay = $manager->getReplayData();
         return ($replay['action'] ?? null) === 'confirm'
             && SeriesIntent::matches($intent, $replay['intent'] ?? null, 'pending')

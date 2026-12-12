@@ -150,7 +150,7 @@ final class StorageMigration
     public static function run(DBmysql $db, callable $installLegacy): bool
     {
         $lock = 'cn_schema_' . substr(hash('sha256', (string) $db->dbdefault), 0, 40);
-        if ($db->isReplica() || (int) $db->doQuery('SELECT @@in_transaction')->fetch_row()[0] !== 0
+        if ($db->isReplica() || !TransactionState::isIdle($db)
             || (int) $db->doQuery("SELECT GET_LOCK('$lock', 5)")->fetch_row()[0] !== 1) {
             throw new RuntimeException('Custom Numbering migration requires an idle primary and an exclusive lock.');
         }

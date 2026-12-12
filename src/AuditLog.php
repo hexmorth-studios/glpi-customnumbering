@@ -70,16 +70,24 @@ final class AuditLog
         }
     }
 
-    public static function reset(DBmysql $db, array $intent, array $before, array $after, int $count): string
-    {
+    public static function reset(
+        DBmysql $db, array $intent, array $before, array $after, int $count, array $stats
+    ): string {
         $fields = array_fill_keys([...self::CONFIG_FIELDS, 'active_series_id', 'next_number', 'config_revision'], true);
         $settings = static fn (array $row): array => array_intersect_key($row, $fields);
+        $results = array_map($settings, $after);
+        foreach ($stats as $type => $stat) {
+            $results[$type]['excluded_reclassified'] = $stat['excluded_reclassified'];
+            if ($stat['excluded_reclassified'] > 0) {
+                $results[$type]['exclusion_reason'] = BulkReset::RECLASSIFIED_EXCLUSION_REASON;
+            }
+        }
         if (!$db->insert(StorageSchema::AUDIT, [
             'actor_id' => $intent['binding']['actor'], 'action' => 'reset_numbering',
             'record_type' => count($after) === 1 ? array_key_first($after) : null,
             'reason' => $intent['reason'], 'outcome' => 'success', 'affected_count' => $count,
             'value_before' => json_encode(array_map($settings, $before), JSON_THROW_ON_ERROR),
-            'value_after' => json_encode(array_map($settings, $after), JSON_THROW_ON_ERROR),
+            'value_after' => json_encode($results, JSON_THROW_ON_ERROR),
         ])) {
             throw new RuntimeException('Unable to write the Reset Numbering audit event.');
         }

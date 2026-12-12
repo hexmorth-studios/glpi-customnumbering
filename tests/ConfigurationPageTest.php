@@ -119,8 +119,17 @@ namespace {
         public function commit(): void {}
         public function rollBack(): void {}
 
+        public function getVersionAndServer(): array
+        {
+            return ['server' => 'MariaDB'];
+        }
+
         public function doQuery(string $query): object
         {
+            if ($query === 'SELECT @@in_transaction') {
+                $this->saveAttempts++;
+                throw new RuntimeException('Simulated configuration storage failure.');
+            }
             if (preg_match("/WHERE c.record_type = '([^']+)'/", $query, $parts)) {
                 $config = $this->request(['FROM' => 'glpi_plugin_customnumbering_configs', 'WHERE' => ['record_type' => $parts[1]]])->current();
                 $row = $config === null ? null : $config + [
@@ -185,11 +194,6 @@ namespace {
             return new ArrayIterator($rows);
         }
 
-        public function prepare(string $query): void
-        {
-            $this->saveAttempts++;
-            throw new RuntimeException('Simulated configuration storage failure.');
-        }
     }
 
     $check = static function (bool $passed, string $description): void {
@@ -214,6 +218,7 @@ namespace {
     $page = $plugin . '/front/config.php';
     $bootstrap = $tmp . '/inc/includes.php';
     $repository = dirname(__DIR__);
+    require_once $repository . '/src/TransactionState.php';
 
     try {
         if (
