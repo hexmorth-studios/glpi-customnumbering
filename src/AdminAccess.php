@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace GlpiPlugin\Customnumbering;
 
 use Config;
+use DateTimeImmutable;
 use DBmysql;
 use Profile;
 use ProfileRight;
@@ -133,14 +134,36 @@ final class AdminAccess
         $db->beginTransaction();
         try {
             foreach ($db->request(['SELECT' => ['id'], 'FROM' => Profile::getTable()]) as $row) {
-                $existing = ProfileRight::getProfileRights($row['id'], [self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES, self::HISTORICAL]);
+                $profileId = (int) $row['id'];
+                $existing = ProfileRight::getProfileRights($profileId, [self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES, self::HISTORICAL]);
+                $registered = false;
                 foreach ([self::OPERATIONS, self::AUDIT, self::MANAGE_SERIES, self::HISTORICAL] as $right) {
-                    if (!array_key_exists($right, $existing) && !$db->insert(ProfileRight::getTable(), [
-                        'profiles_id' => $row['id'],
+                    if (array_key_exists($right, $existing)) {
+                        continue;
+                    }
+                    if (!$db->insert(ProfileRight::getTable(), [
+                        'profiles_id' => $profileId,
                         'name' => $right,
-                        'rights' => isset($administrators[$row['id']]) ? (in_array($right, [self::MANAGE_SERIES, self::HISTORICAL], true) ? UPDATE : READ) : 0,
+                        'rights' => isset($administrators[$profileId]) ? (in_array($right, [self::MANAGE_SERIES, self::HISTORICAL], true) ? UPDATE : READ) : 0,
                     ])) {
                         throw new \RuntimeException('Unable to register Custom Numbering profile rights.');
+                    }
+                    $registered = true;
+                }
+
+                if ($registered) {
+                    $profile = Profile::getById($profileId);
+                    if (!$profile instanceof Profile) {
+                        throw new \RuntimeException('Unable to load the Custom Numbering profile for refresh.');
+                    }
+                    $refreshAt = Session::getCurrentTime() ?? date('Y-m-d H:i:s');
+                    $previous = $profile->fields['last_rights_update'];
+                    // GLPI reloads active profile rights only when this timestamp increases.
+                    if ($previous !== null && $previous >= $refreshAt) {
+                        $refreshAt = (new DateTimeImmutable($previous))->modify('+1 second')->format('Y-m-d H:i:s');
+                    }
+                    if (!$profile->update(['id' => $profileId, 'last_rights_update' => $refreshAt])) {
+                        throw new \RuntimeException('Unable to refresh Custom Numbering profile rights.');
                     }
                 }
             }

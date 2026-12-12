@@ -1,6 +1,6 @@
 # M6-C-R4 publication handoff
 
-The candidate is based on `d5dd98bfd3a4ef99b89d86467b92eb1f02fecca2` on `release/v1.0.0-preparation`. Its internal version is `0.9.0-alpha.2` and its database schema is 2. The [compatibility matrix](TEST_MATRIX.md#m6-c-r4-dedicated-github-verification) retains previous evidence and tracks the outstanding remote checks.
+The published verification candidate was based on `d5dd98bfd3a4ef99b89d86467b92eb1f02fecca2` on `release/v1.0.0-preparation`. Its internal version is `0.9.0-alpha.2` and its database schema is 2. The [compatibility matrix](TEST_MATRIX.md#m6-c-r4-dedicated-github-verification) records the owner-accepted hosted results and deferred native-only Firefox comparison. The commands below document the original publication handoff.
 
 ## Hosted verification
 
