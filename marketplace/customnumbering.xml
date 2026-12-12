@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+    <name>Custom Numbering</name>
+    <key>customnumbering</key>
+    <state>stable</state>
+    <logo>https://raw.githubusercontent.com/hexmorth-studios/glpi-customnumbering/main/marketplace/logo.png</logo>
+    <description>
+        <short>
+            <en>Configure independent reference numbers for GLPI incidents, requests, changes and problems while preserving native GLPI IDs.</en>
+        </short>
+        <long>
+            <en><![CDATA[Custom Numbering adds configurable, human-readable references to GLPI incidents, requests, changes and problems while preserving GLPI's original internal numeric identifiers.
+
+## Features
+
+- Independent numbering sequences for each record type.
+- Configurable prefixes, number widths and initial numbers.
+- Minimum eligible GLPI record IDs.
+- Live reference previews.
+- Custom references in supported GLPI search and display views.
+- Controlled historical numbering through the GLPI CLI scheduler.
+- Creation of distinct numbering series.
+- Password-confirmed numbering resets.
+- Audit logs for numbering administration.
+- Preservation of numbering data across plugin lifecycle operations.
+
+## Example references
+
+- Incident: INC-000001
+- Request: REQ-000001
+- Change: CHG-000001
+- Problem: PRB-000001
+
+## Compatibility
+
+Version 1.0.0 declares compatibility with GLPI 12.x.
+
+Documented verification covers selected runtime and database configurations and operations on GLPI 12.0.0 through 12.0.3. Later GLPI 12 releases remain unverified.
+
+The native-only Firefox comparison failed and remains deferred.
+
+Reset Numbering supports up to 9,500 eligible mappings per operation. Large online resets remain unqualified.
+
+Review the [release notes](https://github.com/hexmorth-studios/glpi-customnumbering/releases/tag/v1.0.0) and [compatibility matrix](https://github.com/hexmorth-studios/glpi-customnumbering/blob/v1.0.0/docs/development/TEST_MATRIX.md#glpi-12-compatibility-policy-revision) before production deployment.
+
+## Publisher
+
+Developed and maintained by Hexmorth Studios.
+
+Free and open-source software distributed under the GNU General Public License, version 3 or later.]]></en>
+        </long>
+    </description>
+    <homepage>https://github.com/hexmorth-studios/glpi-customnumbering</homepage>
+    <download>https://github.com/hexmorth-studios/glpi-customnumbering/releases</download>
+    <issues>https://github.com/hexmorth-studios/glpi-customnumbering/issues</issues>
+    <readme>https://github.com/hexmorth-studios/glpi-customnumbering/blob/v1.0.0/README.md</readme>
+    <changelog>https://github.com/hexmorth-studios/glpi-customnumbering/blob/v1.0.0/CHANGELOG.md</changelog>
+    <authors>
+        <author>Hexmorth Studios</author>
+    </authors>
+    <versions>
+        <version>
+            <num>1.0.0</num>
+            <compatibility>&gt;=12.0.0 &lt;13.0.0</compatibility>
+            <download_url>https://github.com/hexmorth-studios/glpi-customnumbering/releases/download/v1.0.0/glpi-customnumbering-1.0.0.tar.gz</download_url>
+        </version>
+    </versions>
+    <langs>
+        <lang>en_GB</lang>
+    </langs>
+    <license>GPL-3.0-or-later</license>
+    <tags>
+        <en>
+            <tag>numbering</tag>
+            <tag>custom numbering</tag>
+            <tag>reference numbers</tag>
+            <tag>tickets</tag>
+            <tag>incidents</tag>
+            <tag>requests</tag>
+            <tag>changes</tag>
+            <tag>problems</tag>
+            <tag>ITSM</tag>
+        </en>
+    </tags>
+    <screenshots>
+        <screenshot>https://raw.githubusercontent.com/hexmorth-studios/glpi-customnumbering/main/marketplace/screenshots/01-configuration-incident.png</screenshot>
+        <screenshot>https://raw.githubusercontent.com/hexmorth-studios/glpi-customnumbering/main/marketplace/screenshots/02-operations-problem.png</screenshot>
+        <screenshot>https://raw.githubusercontent.com/hexmorth-studios/glpi-customnumbering/main/marketplace/screenshots/03-audit-logs.png</screenshot>
+        <screenshot>https://raw.githubusercontent.com/hexmorth-studios/glpi-customnumbering/main/marketplace/screenshots/04-configuration-request.png</screenshot>
+        <screenshot>https://raw.githubusercontent.com/hexmorth-studios/glpi-customnumbering/main/marketplace/screenshots/05-configuration-change.png</screenshot>
+        <screenshot>https://raw.githubusercontent.com/hexmorth-studios/glpi-customnumbering/main/marketplace/screenshots/06-configuration-problem.png</screenshot>
+    </screenshots>
+</root>
