@@ -19,8 +19,11 @@ final class HistoricalNumbering
     public static function upperId(DBmysql $db, string $type): int
     {
         [$class] = NativeNumberingRecords::nativeType($type);
-        $table = $class::getTable();
-        return (int) $db->doQuery("SELECT MAX(id) FROM `$table`")->fetch_row()[0];
+        $row = $db->request([
+            'SELECT' => ['MAX' => 'id AS upper_id'],
+            'FROM' => $class::getTable(),
+        ])->current();
+        return (int) $row['upper_id'];
     }
 
     public static function preview(DBmysql $db, string $type, ?int $upper): array

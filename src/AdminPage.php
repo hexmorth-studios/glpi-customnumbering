@@ -423,9 +423,13 @@ final class AdminPage
     }
 
     private static function configuration(
-        string $type, ?array $config, array $stats, array $draft, bool $canReadOperations, bool $canManageSeries
-    ): void
-    {
+        string $type,
+        ?array $config,
+        array $stats,
+        array $draft,
+        bool $canReadOperations,
+        bool $canManageSeries
+    ): void {
         [$label, $icon] = self::TYPES[$type];
         $available = $stats['status'] === 'available';
         $locked = $stats['locked'] ?? false;

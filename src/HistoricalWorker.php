@@ -8,6 +8,7 @@ namespace GlpiPlugin\Customnumbering;
 
 use CronTask;
 use DBmysql;
+use Glpi\DBAL\QueryFunction;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use InvalidArgumentException;
 use RuntimeException;
@@ -41,10 +42,16 @@ final class HistoricalWorker
     public static function runOneBatch(DBmysql $db): int
     {
         StorageSchema::requireReady($db);
-        $table = StorageSchema::OPERATIONS;
-        $job = $db->doQuery("SELECT * FROM `$table` WHERE active_record_type IS NOT NULL"
-            . " AND status IN ('pending','running') AND " . self::productFilter()
-            . ' ORDER BY COALESCE(date_mod, date_creation), id LIMIT 1')->fetch_assoc();
+        $job = $db->request([
+            'FROM' => StorageSchema::OPERATIONS,
+            'WHERE' => [
+                'NOT' => ['active_record_type' => null],
+                'status' => ['pending', 'running'],
+                'RAW' => ["JSON_UNQUOTE(JSON_EXTRACT(selection, '$.kind'))" => HistoricalNumbering::KIND],
+            ],
+            'ORDER' => [QueryFunction::coalesce(['date_mod', 'date_creation']), 'id'],
+            'LIMIT' => 1,
+        ])->current();
         if ($job === null) {
             return 0;
         }
@@ -194,12 +201,6 @@ final class HistoricalWorker
     {
         $selection = $job['selection'] ?? [];
         return is_string($selection) ? (json_decode($selection, true, flags: JSON_THROW_ON_ERROR) ?? []) : $selection;
-    }
-
-    private static function productFilter(): string
-    {
-        $kind = HistoricalNumbering::KIND;
-        return "JSON_UNQUOTE(JSON_EXTRACT(selection, '$.kind')) = '$kind'";
     }
 
     private static function sameBatch(?array $locked, array $job): bool
