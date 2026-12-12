@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024" role="img" aria-labelledby="title">
+<title id="title">Custom Numbering — numbered ticket and configuration cog</title>
+<!-- Document and folded corner -->
+<path d="M130 55H310L405 150V430Q405 453 382 453H130Q88 453 88 411V97Q88 55 130 55Z" fill="#082b50"/>
+<path d="M133 78H292V139Q292 164 317 164H382V411Q382 430 363 430H133Q111 430 111 408V100Q111 78 133 78Z" fill="#fff"/>
+<path d="M310 55L405 150H334Q310 150 310 126Z" fill="#168df1"/>
+<path d="M144 123H250M144 161H250" fill="none" stroke="#8296ab" stroke-width="16" stroke-linecap="round"/>
+<!-- Stacked ticket layers -->
+<rect x="224" y="199" width="226" height="135" rx="29" fill="#64bdf6" stroke="#fff" stroke-width="8"/>
+<rect x="177" y="213" width="237" height="142" rx="29" fill="#31a5ef" stroke="#fff" stroke-width="8"/>
+<rect x="132" y="227" width="244" height="145" rx="29" fill="#0086e4" stroke="#fff" stroke-width="8"/>
+<!-- Ticket outline with semicircular notches -->
+<path d="M66 246H320Q346 246 346 272V288A23 23 0 0 0 346 334V352Q346 378 320 378H66Q40 378 40 352V334A23 23 0 0 0 40 288V272Q40 246 66 246Z" fill="#fff" stroke="#fff" stroke-width="15" stroke-linejoin="round"/>
+<path d="M66 246H320Q346 246 346 272V288A23 23 0 0 0 346 334V352Q346 378 320 378H66Q40 378 40 352V334A23 23 0 0 0 40 288V272Q40 246 66 246Z" fill="#fff" stroke="#006ac7" stroke-width="15" stroke-linejoin="round"/>
+<!-- Numbering mark, all outlines; no font dependency -->
+<g fill="none" stroke="#082b50" stroke-width="10" stroke-linecap="square"><path d="M100 284L88 341M122 284L110 341M83 302H130M79 324H126"/></g>
+<g fill="#082b50" fill-rule="evenodd"><path d="M153 281Q132 281 132 304V322Q132 345 153 345Q174 345 174 322V304Q174 281 153 281ZM153 294Q160 294 160 305V321Q160 332 153 332Q146 332 146 321V305Q146 294 153 294Z"/><path d="M204 281Q183 281 183 304V322Q183 345 204 345Q225 345 225 322V304Q225 281 204 281ZM204 294Q211 294 211 305V321Q211 332 204 332Q197 332 197 321V305Q197 294 204 294Z"/><path d="M240 294L262 282H276V344H261V300L246 308Z"/></g>
+<!-- Configuration cog -->
+<g transform="translate(390 391)" stroke-linejoin="round">
+<path d="M-13 -73H13L19 -55L30 -50L47 -59L65 -41L57 -24L62 -13L80 -7V19L62 25L57 36L65 53L47 71L30 62L19 67L13 85H-13L-19 67L-30 62L-47 71L-65 53L-57 36L-62 25L-80 19V-7L-62 -13L-57 -24L-65 -41L-47 -59L-30 -50L-19 -55Z" fill="#082b50" stroke="#fff" stroke-width="10"/>
+<circle cx="0" cy="6" r="28" fill="#fff"/>
+</g>
+</svg>
