@@ -31,7 +31,9 @@ final class ConfigurationStore
         string $digits,
         string $startNumber,
         bool $enabled,
-        string $minGlpiId = '1'
+        string $minGlpiId = '1',
+        ?string $mode = null,
+        ?int $actor = null
     ): void {
         $config = ConfigurationValidator::validate(
             $recordType,
@@ -44,14 +46,7 @@ final class ConfigurationStore
 
         $type = $config['record_type'];
 
-        self::assertNoActiveTransaction($db);
-        // Serialize settings changes across all record types.
-        self::acquireTypeLock($db, 'global');
-
-        try {
-            $db->beginTransaction();
-
-            try {
+        self::withNamespaceTransaction($db, static function () use ($db, $type, $config, $mode, $actor): void {
             // Lock existing rows to serialize updates.
             $oldSequence = self::lockRow(
                 $db,
@@ -65,11 +60,42 @@ final class ConfigurationStore
                 $type
             );
 
+            $seriesId = $oldConfig['active_series_id'] ?? null;
+            if ($oldConfig !== null && array_key_exists('active_series_id', $oldConfig) && $seriesId === null) {
+                throw new RuntimeException('Numbering series is unavailable.');
+            }
+            $referenceScope = $seriesId === null ? ['record_type' => $type] : [
+                'OR' => [
+                    ['series_id' => $seriesId],
+                    ['series_id' => null, 'record_type' => $type],
+                ],
+            ];
+            if ($seriesId !== null) {
+                $series = $db->request(['FROM' => StorageSchema::SERIES, 'WHERE' => ['id' => $seriesId]])->current();
+                if (($series['inaugural_type'] ?? null) === null) {
+                    $referenceScope = ['series_id' => $seriesId];
+                }
+            }
             $hasReferences = $db->request([
-                'FROM' => self::REFERENCE_TABLE,
-                'WHERE' => ['record_type' => $type],
-                'LIMIT' => 1,
+                'FROM' => self::REFERENCE_TABLE, 'WHERE' => $referenceScope, 'LIMIT' => 1,
             ])->current() !== null;
+            if ($seriesId !== null) {
+                $hasReferences = $hasReferences || $db->request([
+                    'FROM' => StorageSchema::OPERATIONS,
+                    'WHERE' => ['series_id' => $seriesId, 'NOT' => ['confirmed_at' => null]],
+                    'LIMIT' => 1,
+                ])->current() !== null;
+            }
+
+            if ($mode !== null) {
+                if ($seriesId === null || !in_array($mode, StorageSchema::MODES, true)) {
+                    throw new \InvalidArgumentException('Invalid numbering mode or unavailable series.');
+                }
+                if ($hasReferences && $mode !== $oldConfig['numbering_mode']) {
+                    throw new RuntimeException('Numbering mode is locked after allocation or reservation.');
+                }
+                $config['numbering_mode'] = $mode;
+            }
 
             // Enforce permanent numbering settings protection
             // after the first assigned reference.
@@ -80,18 +106,7 @@ final class ConfigurationStore
                 $hasReferences
             );
 
-            // Check cross-type conflicts while holding the
-            // global configuration lock.
-            if ($config['is_enabled'] === 1) {
-                ConfigurationConflictPolicy::assertCompatible(
-                    $config,
-                    $db->request([
-                        'FROM' => self::CONFIG_TABLE,
-                    ])
-                );
-            }
-
-            // Reject unsafe counter changes.
+            // Resolve the counter before checking which references the saved configuration could issue.
             $next = CounterPolicy::resolveNext(
                 $oldConfig,
                 $oldSequence,
@@ -100,8 +115,33 @@ final class ConfigurationStore
                 $config['digits']
             );
 
+            if ($seriesId === null) {
+                if ($config['is_enabled'] === 1) {
+                    ConfigurationConflictPolicy::assertCompatible($config, $db->request([
+                        'FROM' => self::CONFIG_TABLE,
+                    ]));
+                }
+            } else {
+                $namespaceChanged = (string) $config['prefix'] !== (string) $oldConfig['prefix']
+                    || (int) $config['digits'] !== (int) $oldConfig['digits']
+                    || (int) $config['start_number'] !== (int) $oldConfig['start_number'];
+                $enabling = $config['is_enabled'] === 1 && !(bool) $oldConfig['is_enabled'];
+                if ($namespaceChanged || ($enabling && $next < 10 ** $config['digits'])) {
+                    require_once __DIR__ . '/SeriesNamespace.php';
+                    $range = $config;
+                    if (!$namespaceChanged) {
+                        $range['start_number'] = $next;
+                    }
+                    SeriesNamespace::assertAvailable($db, $range, $oldConfig, $namespaceChanged ? 'configuration' : 'enable', false);
+                }
+            }
+
             if ($oldConfig === null) {
-                // First-time configuration.
+                require_once __DIR__ . '/StorageSchema.php';
+                if (StorageSchema::isReady($db)) {
+                    throw new RuntimeException('Numbering series is unavailable.');
+                }
+                // First-time configuration in the beta schema.
                 $success = $db->insert(
                     self::CONFIG_TABLE,
                     $config
@@ -132,6 +172,27 @@ final class ConfigurationStore
                 $values = $config;
                 unset($values['record_type']);
 
+                $changed = array_filter($values, static fn ($value, $key) =>
+                    (string) $value !== (string) $oldConfig[$key], ARRAY_FILTER_USE_BOTH);
+                if ($seriesId !== null && $changed !== []) {
+                    $revision = (int) $oldConfig['config_revision'];
+                    if ($revision < 1 || $revision === PHP_INT_MAX) {
+                        throw new RuntimeException('Numbering configuration revision is unavailable.');
+                    }
+                    $values['config_revision'] = $revision + 1;
+                    $seriesValues = array_intersect_key($changed, array_flip(['prefix', 'digits', 'start_number', 'min_glpi_id']));
+                    if (isset($changed['numbering_mode'])) {
+                        $seriesValues['mode'] = $changed['numbering_mode'];
+                    }
+                    if ($seriesValues !== [] && !$db->update(StorageSchema::SERIES, $seriesValues, ['id' => $seriesId])) {
+                        throw new RuntimeException('Could not update active numbering series.');
+                    }
+                    if ($actor !== null) {
+                        require_once __DIR__ . '/AuditLog.php';
+                        AuditLog::configuration($db, $actor, $type, $oldConfig, $changed);
+                    }
+                }
+
                 if ($db->update(
                     self::CONFIG_TABLE,
                     $values,
@@ -153,7 +214,25 @@ final class ConfigurationStore
                 }
             }
 
-            $db->commit();
+            if ($seriesId !== null && (bool) $oldConfig['is_enabled'] && $config['is_enabled'] === 0) {
+                require_once __DIR__ . '/HistoricalWorker.php';
+                HistoricalWorker::pauseWhenDisabled($db, $type, $actor);
+            }
+        });
+    }
+
+    public static function withNamespaceTransaction(DBmysql $db, callable $write, bool $repeatableRead = false): void
+    {
+        self::assertNoActiveTransaction($db);
+        self::acquireTypeLock($db, 'global');
+        try {
+            if ($repeatableRead) {
+                $db->doQuery('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            }
+            $db->beginTransaction();
+            try {
+                $write();
+                $db->commit();
             } catch (Throwable $e) {
                 $db->rollBack();
                 throw $e;
@@ -163,55 +242,13 @@ final class ConfigurationStore
         }
     }
 
-
     /**
      * Reject saves inside an existing transaction.
      */
-    private static function assertNoActiveTransaction(
-        DBmysql $db
-    ): void {
-        $statement = $db->prepare(
-            'SELECT @@in_transaction AS active'
-        );
-
-        if ($statement === false) {
-            throw new RuntimeException(
-                'Cannot inspect transaction state.'
-            );
-        }
-
-        try {
-            if (!$statement->execute()) {
-                throw new RuntimeException(
-                    'Transaction state query failed.'
-                );
-            }
-
-            $result = $statement->get_result();
-
-            if ($result === false) {
-                throw new RuntimeException(
-                    'Cannot read transaction state.'
-                );
-            }
-
-            $row = $result->fetch_assoc();
-            $result->free();
-
-            if (!is_array($row) ||
-                !array_key_exists('active', $row)) {
-                throw new RuntimeException(
-                    'Transaction state unavailable.'
-                );
-            }
-
-            if ((string) $row['active'] !== '0') {
-                throw new RuntimeException(
-                    'Configuration save requires no active transaction.'
-                );
-            }
-        } finally {
-            $statement->close();
+    private static function assertNoActiveTransaction(DBmysql $db): void
+    {
+        if (!TransactionState::isIdle($db)) {
+            throw new RuntimeException('Configuration save requires no active transaction.');
         }
     }
 
@@ -288,7 +325,7 @@ final class ConfigurationStore
     /**
      * Read and lock an existing row within a transaction.
      */
-    private static function lockRow(
+    public static function lockRow(
         DBmysql $db,
         string $table,
         string $type

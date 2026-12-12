@@ -12,8 +12,31 @@ function plugin_customnumbering_install(): bool
 {
     global $DB;
 
+    foreach (['StorageSchema.php', 'SeriesStatistics.php', 'TransactionState.php', 'StorageMigration.php'] as $file) {
+        require_once __DIR__ . '/src/' . $file;
+    }
+
+    \GlpiPlugin\Customnumbering\StorageMigration::run($DB, plugin_customnumbering_install_legacy(...));
+    require_once __DIR__ . '/src/AdminAccess.php';
+    \GlpiPlugin\Customnumbering\AdminAccess::install($DB);
+
+    $worker = \GlpiPlugin\Customnumbering\HistoricalWorker::class;
+    $action = $worker::ACTION;
+    $task = new CronTask();
+    if (!$task->getFromDBbyName($worker, $action)
+        && !CronTask::register($worker, $action, MINUTE_TIMESTAMP, ['mode' => CronTask::MODE_EXTERNAL])) {
+        throw new RuntimeException('Unable to register the Historical Numbering automatic action.');
+    }
+
+    return true;
+}
+
+function plugin_customnumbering_install_legacy(bool $resumeFresh): bool
+{
+    global $DB;
+
     // Only fully absent or fully present schemas are supported.
-    // Partial schemas require investigation before any DDL.
+    // A journalled, empty fresh installation may resume its additive DDL.
     $managedTables = [
         'glpi_plugin_customnumbering_configs',
         'glpi_plugin_customnumbering_sequences',
@@ -28,7 +51,7 @@ function plugin_customnumbering_install(): bool
         }
     }
 
-    if ($presentCount !== 0 && $presentCount !== 3) {
+    if (!$resumeFresh && $presentCount !== 0 && $presentCount !== 3) {
         throw new RuntimeException(
             'Incomplete Custom Numbering schema; ' .
             'manual investigation required.'
@@ -42,7 +65,7 @@ function plugin_customnumbering_install(): bool
         'problem' => 'PRB-',
     ];
 
-    $seedDefaults = $presentCount === 0;
+    $seedDefaults = $presentCount < 3;
 
     if ($presentCount === 3) {
         // Check pre-existing structure before any migration.
@@ -247,6 +270,8 @@ SQL,
         (string) ($creationColumn['Type'] ?? '')
     );
 
+    // MySQL labels the same automatic default explicitly. Continue rejecting update expressions.
+    $creationDefaultExtras = ['', 'DEFAULT_GENERATED'];
     $creationDefault = strtolower(
         (string) ($creationColumn['Default'] ?? '')
     );
@@ -263,7 +288,7 @@ SQL,
             ['current_timestamp', 'current_timestamp()'],
             true
         ) ||
-        trim((string) ($creationColumn['Extra'] ?? '')) !== ''
+        !in_array(trim((string) ($creationColumn['Extra'] ?? '')), $creationDefaultExtras, true)
     ) {
         throw new RuntimeException(
             'Unexpected date_creation definition; manual review required.'
@@ -418,9 +443,7 @@ SQL,
             ['current_timestamp', 'current_timestamp()'],
             true
         ) ||
-        trim(
-            (string) ($verifiedCreation['Extra'] ?? '')
-        ) !== ''
+        !in_array(trim((string) ($verifiedCreation['Extra'] ?? '')), $creationDefaultExtras, true)
     ) {
         throw new RuntimeException(
             'Creation timestamp migration did not complete safely.'
@@ -529,6 +552,8 @@ function plugin_customnumbering_item_add(CommonDBTM $item): void
             );
         }
 
+        require_once $source . 'StorageSchema.php';
+        \GlpiPlugin\Customnumbering\StorageSchema::requireReady($DB);
         $handler::handle($item, $DB);
 
     } catch (Throwable $error) {
@@ -624,4 +649,40 @@ function plugin_customnumbering_getAddSearchOptionsNew(
             ],
         ],
     ];
+}
+
+
+/**
+ * Order the native reference search option before GLPI selects a result page.
+ */
+function plugin_customnumbering_addOrderBy($itemtype, $id, $order): string
+{
+    if ((int) $id !== 950001 || !in_array($itemtype, ['Ticket', 'Change', 'Problem'], true)) {
+        return '';
+    }
+
+    $direction = $order === 'DESC' ? 'DESC' : 'ASC';
+    $reference = "`ITEM_{$itemtype}_950001`";
+
+    // Unnumbered records stay together at the end, ordered by native ID.
+    return "$reference IS NULL ASC, $reference $direction, `id` ASC";
+}
+
+/**
+ * Keep the native numeric fallback even when only the reference column is displayed.
+ */
+function plugin_customnumbering_giveItem($itemtype, $id, array $data, $column): string
+{
+    if ((int) $id !== 950001 || !in_array($itemtype, ['Ticket', 'Change', 'Problem'], true)
+        || $column !== "{$itemtype}_950001" || Search::$output_type !== Search::HTML_OUTPUT) {
+        return '';
+    }
+
+    $reference = $data[$column][0]['name'] ?? '';
+    $nativeId = (string) ($data['id'] ?? '');
+    if (\GlpiPlugin\Customnumbering\ReferenceListState::wasRemoved($itemtype)) {
+        // GLPI can still supply a criterion column after its display preference is removed.
+        return '<span class="cn-reference-preference-removed">' . htmlescape($reference ?: $nativeId) . '</span>';
+    }
+    return $reference === '' && preg_match('/\A[1-9][0-9]*\z/', $nativeId) === 1 ? $nativeId : '';
 }

@@ -1,0 +1,25 @@
+name: Compatibility checks
+on:
+  push:
+    branches: [verification/m6-c-r4]
+permissions:
+  contents: read
+concurrency:
+  group: m6-c-r4-compatibility
+  cancel-in-progress: false
+jobs:
+  official-docker-and-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout approved candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify official Docker deployment and browsers
+        run: bash tests/fixtures/m6c/github-compatibility.sh run
+      - name: Clean up disposable fixtures
+        if: always()
+        run: bash tests/fixtures/m6c/github-compatibility.sh cleanup

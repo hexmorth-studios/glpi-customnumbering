@@ -8,13 +8,21 @@
 
 declare(strict_types=1);
 
-define('PLUGIN_CUSTOMNUMBERING_VERSION', '0.1.1-beta.1');
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0');
 
 function plugin_init_customnumbering(): void
 {
     global $PLUGIN_HOOKS;
 
     $PLUGIN_HOOKS['csrf_compliant']['customnumbering'] = true;
+
+    \Glpi\Security\ReAuth\ReAuthManager::getInstance()->registerStrategy(
+        new \GlpiPlugin\Customnumbering\SeriesPassword()
+    );
+
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::POST_INIT]['customnumbering'] = [
+        \GlpiPlugin\Customnumbering\ReferenceListState::class, 'restoreNativeSort',
+    ];
 
     // References are displayed through the native Ticket search
     // option registered by hook.php.
@@ -48,6 +56,11 @@ function plugin_init_customnumbering(): void
             Problem::class => 'plugin_customnumbering_item_add',
         ];
 
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::ADD_CSS]['customnumbering'][] = 'css/admin.css';
+    $profileTab = \GlpiPlugin\Customnumbering\ProfileAccessTab::class;
+    Plugin::registerClass($profileTab, ['addtabon' => Profile::class]);
+    $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::MENU_TOADD]['customnumbering']['tools'] = $profileTab;
+
     if (Session::haveRight(Config::$rightname, UPDATE)) {
         $PLUGIN_HOOKS['config_page']['customnumbering'] = 'front/config.php';
     }
@@ -64,7 +77,8 @@ function plugin_version_customnumbering(): array
         'requirements' => [
             'glpi' => [
                 'min' => '12.0.0',
-                'max' => '12.0.99',
+                // GLPI checks the upper bound exclusively.
+                'max' => '13.0.0',
             ],
         ],
     ];
@@ -78,5 +92,8 @@ function plugin_customnumbering_check_prerequisites(): bool
 function plugin_customnumbering_check_config(
     bool $verbose = false
 ): bool {
-    return true;
+    global $DB;
+    require_once __DIR__ . '/src/StorageSchema.php';
+
+    return $DB instanceof DBmysql && \GlpiPlugin\Customnumbering\StorageSchema::isReady($DB);
 }
