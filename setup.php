@@ -8,7 +8,7 @@
 
 declare(strict_types=1);
 
-define('PLUGIN_CUSTOMNUMBERING_VERSION', '0.9.0-rc.3');
+define('PLUGIN_CUSTOMNUMBERING_VERSION', '1.0.0');
 
 function plugin_init_customnumbering(): void
 {

@@ -326,7 +326,7 @@ No release-blocking defect surfaced in the essential lifecycle checks. The owner
 - On the disposable restore, Configuration, Operations and Audit Logs rendered. Native Change creation allocated the expected next reference. Native password confirmation reserved a Historical Numbering job. The 60-second CLI action completed it and assigned the target reference. Anonymous access, cross-site confirmation and replay were rejected. The 9,500 reset ceiling was confirmed from the unchanged runtime and accepted boundary evidence.
 - `bash scripts/test-quick.sh` passed once with PHP 8.5.4, linting 77 files and running all ten quick scripts. Its Git archive matched the allowlist. The previously accepted compatibility, scalability, security and lifecycle suites were carried forward. The native-only Firefox comparison failed and remains deferred.
 
-The owner fixture is ready for final smoke testing. [Stable publication and Marketplace preparation](WORKFLOW.md#proposed-stable-v100-publication)
+The owner subsequently completed final smoke testing. [Stable publication and Marketplace preparation](WORKFLOW.md#proposed-stable-v100-publication)
 
 ## GLPI 12 compatibility policy revision
 
@@ -350,13 +350,13 @@ The owner confirmed that a fresh login restored Operations, Audit Logs, Reset Nu
 - The beta migration preserved native records, references, counters and configurations. The P7 rc.2-to-rc.3 update retained all 12 tickets, two changes, six references, four configurations and four counters. The P7 database remained at GLPI 12.0.2 and plugin schema 2. The verified rollback dump restored byte-for-byte. Only the plugin registry and GLPI event log changed during the update.
 - The quick suite ran once. All 77 existing PHP files passed syntax, all ten scripts passed, and the archive inventory passed. The new focused registration test passed separately after syntax validation.
 
-Run `tests/AdminAccessRegistrationIntegrationTest.php` only in the guarded disposable CN-BUG-003 beta-upgrade copy after activating rc.3. The test creates a synthetic probe profile. Stable publication remains on hold.
+Run `tests/AdminAccessRegistrationIntegrationTest.php` only in the guarded disposable CN-BUG-003 beta-upgrade copy after activating rc.3. The test creates a synthetic probe profile. Publication was on hold at this stage.
 
 The owner passed all five rc.3 checks on GLPI 12.0.2 and closed CN-BUG-003.
 
 ## Customer core upgrade
 
-**12 December 2026.** Focused verification passed on the dedicated customer copy with PHP 8.5.12 (CLI), MariaDB 11.8.9-MariaDB-ubu2404 and Custom Numbering 0.9.0-rc.3. Final owner smoke testing remains pending.
+**12 December 2026.** Focused verification passed on the dedicated customer copy with PHP 8.5.12 (CLI), MariaDB 11.8.9-MariaDB-ubu2404 and Custom Numbering 0.9.0-rc.3. The owner accepted the customer upgrade as COMPLETE — QUALIFIED after all five final checks passed. The owner also confirmed that the editable Problem series draft preview disappears when the first reference locks the series.
 
 - With the application stopped after owner inspection, the database restored and produced a byte-identical dump. Separate restores verified application code and persistent data, including file ownership and modes.
 - Under maintenance, the verified GLPI 12.0.3 distribution replaced the 12.0.2 core while the installed plugin directory stayed in place. GLPI suspended execution during the version mismatch. The native `php bin/console db:update -n` checked schema integrity and automatically resumed active plugins. The registry stayed enabled. All 46 installed plugin SHA-256 hashes matched before and after restart. No plugin install, activation or migration was needed.

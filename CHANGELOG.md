@@ -2,6 +2,13 @@
 
 This file records notable changes to Custom Numbering.
 
+## 1.0.0 — 2026-12-12
+
+- First stable release for GLPI 12.x. Verified GLPI 12.0.0 through 12.0.3 with the documented runtime qualifications. Use the latest security-patched GLPI 12 release.
+- Manage independent sequences, review audit history, schedule Historical Numbering and start new series. Reset Numbering supports up to 9,500 eligible mappings per operation across the selected scope.
+- Preserve schema 2 and the accepted RC.3 runtime. Fix saving after exhaustion, retaining rejected form values and refreshing profile rights after upgrades.
+- Verify an independent GLPI 12.0.2 to 12.0.3 upgrade with RC.3, including automatic plugin execution recovery and subsequent allocation.
+
 ## 0.9.0-rc.3 — unpublished release candidate
 
 - Refresh GLPI's cached profile rights after registering new Custom Numbering permissions. Administrators signed in during a beta upgrade can use Operations, Audit Logs and series actions on the next request.
