@@ -34,6 +34,13 @@ if (!is_string($tab) || !isset($tabs[$tab]) || !in_array($method, ['GET', 'POST'
     throw new AccessDeniedHttpException();
 }
 
+if ($method === 'POST') {
+    Session::checkRight(Config::$rightname, UPDATE);
+}
+if ($tab === 'configuration' || $tab === 'audit') {
+    ReAuthManager::getInstance()->checkReAuthenticationOrRedirect();
+}
+
 $error = null;
 $draft = [];
 $type = $_GET['type'] ?? 'incident';
@@ -43,8 +50,6 @@ if (!is_string($type) || !isset(AdminPage::TYPES[$type])) {
 $showColumnLabels = $tab === 'configuration' && $columnPanelRequested;
 
 if ($method === 'POST') {
-    Session::checkRight(Config::$rightname, UPDATE);
-    ReAuthManager::getInstance()->checkReAuthenticationOrRedirect();
     $action = $_POST['cn_action'] ?? null;
     $showColumnLabels = $action === 'save_label';
     $submittedType = $_POST['record_type'] ?? null;
@@ -90,8 +95,17 @@ if ($method === 'POST') {
             if (array_key_exists('enabled', $_POST) && $_POST['enabled'] !== '1') {
                 throw new InvalidArgumentException('Invalid enabled setting.');
             }
-            ConfigurationStore::save($DB, $type, $values['prefix'], $values['digits'], $values['start_number'],
-                isset($_POST['enabled']), $minimum, $values['numbering_mode'], $actor);
+            ConfigurationStore::save(
+                $DB,
+                $type,
+                $values['prefix'],
+                $values['digits'],
+                $values['start_number'],
+                isset($_POST['enabled']),
+                $minimum,
+                $values['numbering_mode'],
+                $actor
+            );
             Session::addMessageAfterRedirect('Custom Numbering settings saved successfully.');
         } else {
             throw new InvalidArgumentException('Missing or invalid configuration field.');
@@ -110,8 +124,13 @@ if ($method === 'POST') {
     if (($action === 'save' && $validType !== null) || $action === 'save_label') {
         $draft = $_POST;
     }
-    AuditLog::rejection($DB, $actor, $validType,
-        $action === 'save_label' ? 'column_labels_rejected' : 'configuration_rejected', $code);
+    AuditLog::rejection(
+        $DB,
+        $actor,
+        $validType,
+        $action === 'save_label' ? 'column_labels_rejected' : 'configuration_rejected',
+        $code
+    );
 }
 
 Html::header('Custom Numbering', AdminAccess::url(), 'tools', strtolower(\GlpiPlugin\Customnumbering\ProfileAccessTab::class));

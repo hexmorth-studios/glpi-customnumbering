@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Glpi\Security\ReAuth {
     final class ReAuthManager
     {
+        public static bool $prompt = false;
+
         public static function getInstance(): self
         {
             return new self();
@@ -12,6 +14,9 @@ namespace Glpi\Security\ReAuth {
 
         public function checkReAuthenticationOrRedirect(): void
         {
+            if (self::$prompt) {
+                throw new \PageRedirect('/reauth');
+            }
         }
     }
 }
@@ -21,6 +26,8 @@ namespace Glpi\Exception\Http {
 }
 
 namespace {
+    use Glpi\Security\ReAuth\ReAuthManager;
+
     const UPDATE = 2;
     const READ = 1;
     const PLUGIN_CUSTOMNUMBERING_VERSION = 'test';
@@ -34,7 +41,7 @@ namespace {
 
         public static function haveRight(string $right, int $level): bool
         {
-            return self::$allowed && $right === 'config';
+            return self::$allowed && ($right === 'config' || ($right === 'plugin_customnumbering_audit' && $level === READ));
         }
 
         public static function checkRight(string $right, int $level): void
@@ -52,6 +59,30 @@ namespace {
         public static function addMessageAfterRedirect(string $message): void
         {
             self::$message = $message;
+        }
+    }
+
+    final class ProfileRight
+    {
+        public static function getProfileRights(int $profile, array $rights): array
+        {
+            return [$rights[0] => READ];
+        }
+    }
+
+    final class User
+    {
+        public static function getTable(): string
+        {
+            return 'glpi_users';
+        }
+    }
+
+    final class Profile_User
+    {
+        public static function getTable(): string
+        {
+            return 'glpi_profiles_users';
         }
     }
 
@@ -126,6 +157,14 @@ namespace {
 
         public function doQuery(string $query): object
         {
+            if (str_starts_with($query, 'SELECT u.id FROM glpi_users ')) {
+                return new class {
+                    public function fetch_row(): array
+                    {
+                        return [1];
+                    }
+                };
+            }
             if ($query === 'SELECT @@in_transaction') {
                 $this->saveAttempts++;
                 throw new RuntimeException('Simulated configuration storage failure.');
@@ -336,6 +375,28 @@ namespace {
             'change_column_label' => 'Change Reference',
             'problem_column_label' => 'Problem Reference',
         ]);
+        ReAuthManager::$prompt = true;
+        foreach (['GET', 'POST'] as $method) {
+            try {
+                $render($method === 'GET' ? [] : $corrected, $method);
+                throw new RuntimeException('Sensitive request continued without re-authentication.');
+            } catch (PageRedirect $redirect) {
+                $check(
+                    $redirect->getMessage() === '/reauth' && Config::$labels === [],
+                    "$method requires native re-authentication before configuration access"
+                );
+            }
+        }
+
+        $_SESSION['glpiactiveprofile']['id'] = 1;
+        try {
+            $render([], 'GET', ['tab' => 'audit']);
+            throw new RuntimeException('Audit access continued without re-authentication.');
+        } catch (PageRedirect $redirect) {
+            $check($redirect->getMessage() === '/reauth', 'Audit readers must re-authenticate before viewing logs');
+        }
+        unset($_SESSION['glpiactiveprofile']);
+
         Session::$allowed = false;
         try {
             $render($corrected);
@@ -345,6 +406,7 @@ namespace {
                 'Unauthorized submissions are rejected before saving');
         }
         Session::$allowed = true;
+        ReAuthManager::$prompt = false;
 
         try {
             $render($corrected);

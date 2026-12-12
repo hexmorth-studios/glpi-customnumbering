@@ -9,6 +9,9 @@ namespace GlpiPlugin\Customnumbering;
 use DateTimeImmutable;
 use DateTimeZone;
 use DBmysql;
+use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QuerySubQuery;
 
 final class OperationJournal
 {
@@ -19,15 +22,11 @@ final class OperationJournal
             return null;
         }
 
-        $operations = StorageSchema::OPERATIONS;
-        $candidates = StorageSchema::CANDIDATES;
-        $row = $db->doQuery(<<<SQL
-            SELECT o.*,
-                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id) AS candidate_count,
-                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id AND c.status = 'assigned') AS assigned,
-                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id AND c.status = 'skipped') AS skipped
-            FROM `$operations` o WHERE o.id = $id
-            SQL)->fetch_assoc();
+        $row = $db->request([
+            'SELECT' => ['o.*', ...self::candidateCounts()],
+            'FROM' => StorageSchema::OPERATIONS . ' AS o',
+            'WHERE' => ['o.id' => $id],
+        ])->current();
         if ($row === null) {
             return null;
         }
@@ -47,16 +46,37 @@ final class OperationJournal
             return [];
         }
 
-        $operations = StorageSchema::OPERATIONS;
-        $candidates = StorageSchema::CANDIDATES;
-        $series = StorageSchema::SERIES;
-        return $db->doQuery(<<<SQL
-            SELECT o.*, s.prefix, s.digits,
-                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id) AS candidate_count,
-                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id AND c.status = 'assigned') AS assigned,
-                (SELECT COUNT(*) FROM `$candidates` c WHERE c.operation_id = o.id AND c.status = 'skipped') AS skipped
-            FROM `$operations` o LEFT JOIN `$series` s ON s.id = o.series_id WHERE o.record_type = '$type' ORDER BY o.id DESC LIMIT 50
-            SQL)->fetch_all(MYSQLI_ASSOC);
+        $rows = $db->request([
+            'SELECT' => ['o.*', 's.prefix', 's.digits', ...self::candidateCounts()],
+            'FROM' => StorageSchema::OPERATIONS . ' AS o',
+            'LEFT JOIN' => [StorageSchema::SERIES . ' AS s' => ['ON' => ['s' => 'id', 'o' => 'series_id']]],
+            'WHERE' => ['o.record_type' => $type],
+            'ORDER' => 'o.id DESC',
+            'LIMIT' => 50,
+        ]);
+        return iterator_to_array($rows, false);
+    }
+
+    /**
+     * Read progress in the same statement as the operation to keep a consistent snapshot.
+     *
+     * @return list<QuerySubQuery>
+     */
+    private static function candidateCounts(): array
+    {
+        $counts = [];
+        foreach (['candidate_count' => null, 'assigned' => 'assigned', 'skipped' => 'skipped'] as $alias => $status) {
+            $where = ['operation_id' => new QueryIdentifier('o.id')];
+            if ($status !== null) {
+                $where['status'] = $status;
+            }
+            $counts[] = new QuerySubQuery([
+                'SELECT' => ['COUNT' => '*'],
+                'FROM' => StorageSchema::CANDIDATES,
+                'WHERE' => $where,
+            ], $alias);
+        }
+        return $counts;
     }
 
     public static function auditPage(
@@ -72,7 +92,7 @@ final class OperationJournal
             if (!self::validId($before)) {
                 throw new \InvalidArgumentException('Invalid audit page cursor.');
             }
-            $conditions[] = "a.id < $before";
+            $conditions['a.id'] = ['<', $before];
         }
 
         foreach ($filters as $field => $value) {
@@ -83,11 +103,11 @@ final class OperationJournal
                 throw new \InvalidArgumentException('Invalid audit filter.');
             }
             if (in_array($field, ['actor_id', 'operation_id'], true) && self::validId($value)) {
-                $conditions[] = "a.$field = $value";
+                $conditions["a.$field"] = $value;
             } elseif ($field === 'record_type' && in_array($value, StorageSchema::TYPES, true)) {
-                $conditions[] = "a.record_type = '$value'";
+                $conditions['a.record_type'] = $value;
             } elseif (in_array($field, ['action', 'outcome'], true) && preg_match('/\A[a-z_]{1,64}\z/', $value)) {
-                $conditions[] = "a.$field = '$value'";
+                $conditions["a.$field"] = ['=', $value];
             } elseif (in_array($field, ['from', 'through'], true)
                 && preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $value, $date)
                 && checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
@@ -97,7 +117,7 @@ final class OperationJournal
                 }
                 $epoch = (new DateTimeImmutable($value, $zone ?? new DateTimeZone('UTC')))->getTimestamp();
                 $comparison = $field === 'from' ? '>=' : '<';
-                $conditions[] = "UNIX_TIMESTAMP(a.date_creation) $comparison $epoch";
+                $conditions[] = ['RAW' => ['UNIX_TIMESTAMP(a.date_creation)' => [$comparison, $epoch]]];
             } else {
                 throw new \InvalidArgumentException('Enter a valid audit filter value.');
             }
@@ -105,12 +125,16 @@ final class OperationJournal
         if (!empty($filters['from']) && !empty($filters['through']) && $filters['from'] > $filters['through']) {
             throw new \InvalidArgumentException('The start date must be on or before the end date.');
         }
-        $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
-        $limit = max(1, min(51, $limit));
+        $rows = $db->request([
+            'SELECT' => ['a.*', 'u.name AS actor_name', QueryFunction::unixTimestamp('a.date_creation', 'created_epoch')],
+            'FROM' => StorageSchema::AUDIT . ' AS a',
+            'LEFT JOIN' => ['glpi_users AS u' => ['ON' => ['u' => 'id', 'a' => 'actor_id']]],
+            'WHERE' => $conditions,
+            'ORDER' => 'a.id DESC',
+            'LIMIT' => max(1, min(51, $limit)),
+        ]);
         $events = [];
-        $table = StorageSchema::AUDIT;
-        foreach ($db->doQuery("SELECT a.*, u.name AS actor_name, UNIX_TIMESTAMP(a.date_creation) AS created_epoch
-            FROM `$table` a LEFT JOIN glpi_users u ON u.id = a.actor_id $where ORDER BY a.id DESC LIMIT $limit") as $row) {
+        foreach ($rows as $row) {
             $row['date_creation'] = gmdate('Y-m-d\TH:i:s\Z', (int) $row['created_epoch']);
             unset($row['created_epoch']);
             foreach (['id', 'actor_id', 'affected_count', 'operation_id'] as $field) {

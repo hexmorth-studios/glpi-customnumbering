@@ -12,8 +12,14 @@ use InvalidArgumentException;
 final class SeriesNamespace
 {
     public static function assertAvailable(
-        DBmysql $db, array $proposal, array $current, string $action, bool $retire,
-        array $resetProposals = [], array $replacedReferences = [], ?int $through = null
+        DBmysql $db,
+        array $proposal,
+        array $current,
+        string $action,
+        bool $retire,
+        array $resetProposals = [],
+        array $replacedReferences = [],
+        ?int $through = null
     ): void {
         $references = StorageSchema::REFERENCES;
         $column = $db->doQuery("SHOW FULL COLUMNS FROM `$references` WHERE Field = 'reference'")->fetch_assoc();
@@ -87,9 +93,13 @@ final class SeriesNamespace
             self::assertDisjoint($db, $literal, $row, $start, $end, $first, $last);
         }
 
-        $operations = StorageSchema::OPERATIONS;
-        foreach ($db->doQuery("SELECT s.prefix, s.digits, o.reserved_from, o.reserved_count FROM `$operations` o"
-            . " LEFT JOIN `$series` s ON s.id = o.series_id WHERE o.confirmed_at IS NOT NULL") as $row) {
+        $reservations = $db->request([
+            'SELECT' => ['s.prefix', 's.digits', 'o.reserved_from', 'o.reserved_count'],
+            'FROM' => StorageSchema::OPERATIONS . ' AS o',
+            'LEFT JOIN' => [$series . ' AS s' => ['ON' => ['s' => 'id', 'o' => 'series_id']]],
+            'WHERE' => ['NOT' => ['o.confirmed_at' => null]],
+        ]);
+        foreach ($reservations as $row) {
             $start = (int) $row['reserved_from'];
             $count = (int) $row['reserved_count'];
             if ($start < 1 || $count < 1 || $start > self::maximum($row)
