@@ -7,7 +7,6 @@
 [![GLPI](https://img.shields.io/badge/GLPI-12.x-blue)](https://github.com/glpi-project/glpi)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0%2B-green)](LICENSE)
 [![Price](https://img.shields.io/badge/price-free-brightgreen)](LICENSE)
-
 [![Downloads](https://img.shields.io/github/downloads/hexmorth-studios/glpi-customnumbering/total)](https://github.com/hexmorth-studios/glpi-customnumbering/releases)
 [![Issues](https://img.shields.io/github/issues/hexmorth-studios/glpi-customnumbering)](https://github.com/hexmorth-studios/glpi-customnumbering/issues)
 
